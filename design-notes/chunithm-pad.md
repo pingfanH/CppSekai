@@ -1,26 +1,13 @@
 # 中二节奏手台（CHUNITHM 手台）
 
-> 2026-12-06。加这个功能时手上没有实机，键位来自 GitHub 上的开源固件源码；
-> 只验证到"判定层 + 模拟按键"这一层，**没有实机手感/延迟数据**。
+> 2026-12-21。键盘 HID 方案保留，新增 nyanithm/chuniio 兼容串口输入。
+> 串口协议沿用 `/mnt/software/project/chu2board` 的实作：115200 8N1、`0xB0`
+> 握手、`0xAF` API 查询、`0xB1` 返回 32 个触摸压力字节和 1 个 AIR 位图字节。
 > 索引与入口：[`AGENTS.md`](../AGENTS.md) → 「设计笔记」。
 
-> ## ⚠️ 2026-12-09：整套 UI 已隐藏，行为也停用了
->
-> 没有实机、只有源码级验证，摆出来等于让玩家当测试员，所以这一轮把**所有跟手台
-> 有关的界面**从游戏里下掉了：
->
-> - 设置 → 演奏 → 输入 里的「中二节奏手台」复选框 + 它下面那行提示；
-> - 按键映射卡片里的「Flick 键」那一行 + 手台说明块（卡片高度跟着从 540 回落到 440）。
->
-> 开关是 `main.cpp` 匿名命名空间里的 **`constexpr bool kShowChuniPadUi = false;`**
-> —— 代码一行没删，改回 `true` 就全回来。**隐藏时行为也停用**（那两处按键处理都
-> 前置了这个常量），所以老存档里 `chuniPad: true` 不会继续偷偷接管 24 个轨道键和
-> 11 个 AIR 键；`flickKey` 同理，绑过的键不再触发 Flick，值仍留在 `userdata.json`。
->
-> 本文下面几节是 2026-12-06 的原样记录（键位表、判定语义、验证方法都没变），
-> 只是 §5 里写的"界面在哪"现在要先打开那个常量才成立。复验过实机之后再放出来时，
-> 记得把 README 的两条 FAQ、`design-notes/right-click-keymap.md` 里 Flick 行那段
-> 一起改回去。
+设置入口是 设置 → 演奏 → 输入 → 中二节奏手台（nyanithm）。串口端口留空时自动
+扫描 COM1 到 COM256，也可以用 `--chuni-port COM3` 指定。`chuniPort` 会保存到
+当前用户的 `userdata.json`。
 
 ## 1. 手台在 PC 上长什么样
 
@@ -30,11 +17,12 @@ CHUNITHM 的街机接口是 segatools 的 `chuniio`：**32 个触摸格 + 6 路 
 | 方式 | 代表 | PC 看到的东西 | 我们支持吗 |
 |---|---|---|---|
 | **键盘 HID（NKRO）** | Sucareto 的 `ChuniKeyController`、`chu_pico` 的 `hid nkro` 模式、廉价"抬手乐" | 一块键盘，一个触摸格 = 一个键 | **是**（本文） |
+| **nyanithm/chuniio 串口** | `/mnt/software/project/chu2board` 的 serial 模式 | 115200 串口，0xB1 返回 32 格 + 6 路 AIR | **是** |
 | HID joystick | `whowechina/chu_pico`、`CrazyRedMachine/RedBoard` | 16 按钮 + 4 个 8-bit 轴，32 格压在轴位里 | 否（要自己解 HID 报告） |
 | 串口 / UDP | Sucareto 串口版、`chunithm-vcontroller` | 虚拟街机 IO | 否 |
 | 厂商私有 HID | Tasoller / Yuancon 等 | 自定义报告，要 `slidershim` | 否 |
 
-所以"支持手台"= 支持**键盘固件**：游戏里多一层固定键位，把触摸格当 12 键用。
+所以"支持手台"包括键盘固件和 nyanithm/chuniio 串口协议：两者都把触摸格当 12 键用。
 菜单里这层不生效，那些键仍然是普通键盘。
 
 ## 2. 固件的键位（两个事实标准）
@@ -105,17 +93,16 @@ PJSK 只有 12 轨。映射取**第 3~14 列**：
 ## 5. 设置与存档
 
 - `UserSettings::chuniPad`（默认 **关**）：**设置 → 演奏 → 输入 → 中二节奏手台**
-  （2026-12-09 起这一项隐藏，见文件头；下面这些行为要 `kShowChuniPadUi = true` 才生效）。
-  只在 `state == Play && !paused && !autoPlay` 时接管那 24 个轨道 scancode
-  （上排 12 + 下排 12）和 11 个 AIR scancode。
-- `UserSettings::flickKey`（SDL_Keycode，0 = 没绑）：按键映射卡片里那一行（同样隐藏）。
+  键盘 HID 只在 `state == Play && !paused && !autoPlay` 时接管那 24 个轨道 scancode
+  （上排 12 + 下排 12）和 11 个 AIR scancode。串口帧在同样的演奏条件下处理，
+  触摸上升沿判轨道，AIR 上升沿判 Flick。
+- `UserSettings::flickKey`（SDL_Keycode，0 = 没绑）：按键映射卡片里的 Flick 键。
   绑定时拒绝和 12 个轨道键重复的键，也拒绝空格（演奏里空格是暂停）；
   绑轨道键时如果撞上 Flick 键，会把 Flick 键清掉。
-- 启动日志一行，接上手台"没反应"时先看它：
-  `[settings] chunithm pad=1 flickKey=none`（绑了键就是键名）。隐藏状态下这行打的是
-  **实际生效**的值，所以老存档里开着的会显示 `pad=0 flickKey=none`。
-- `CPSEKAI_KEY_LOG=1` 时每个手台键多打一行 `[chuni] lane N sc=… t=…` 或
-  `[chuni] flick sc=… t=…`，用来确认"键到了、映射对不对"。
+- 启动日志包含开关和端口：`[settings] chunithm pad=1 port=auto flickKey=none`。
+  连接成功后会打印 `[nyanithm] connected to COMx at 115200 baud`。
+- `CPSEKAI_KEY_LOG=1` 时键盘手台和串口手台都会记录 lane / AIR 事件，方便确认
+  "帧到了、映射对不对"。
 
 ## 6. 验证（没实机怎么测的）
 
@@ -137,7 +124,7 @@ PJSK 只有 12 轨。映射取**第 3~14 列**：
    （12 个轨道格 + Flick 行 + 手台说明）；设置页的复选框在同一张截图左下。
    `CPSEKAI_KEYMAP=1` 启动即开这张卡，配合 `--screenshot` 可复现。
    **2026-12-09 起这张截图已经和现在对不上了**（Flick 行和说明块隐藏）：要复现
-   原样先把 `kShowChuniPadUi` 改回 `true`。
+   当前设置页默认显示这张卡，按键映射与串口手台共用同一套轨道位置。
 
 ## 7. 边界 / 没做的事
 

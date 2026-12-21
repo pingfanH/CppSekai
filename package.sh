@@ -11,9 +11,9 @@
 # and COPYRIGHT.md forbids redistributing them; the release notes tell the
 # user to grab songs with chartdl.exe.
 #
-# ⚠ chartdl 总开关（chartdl_feature.hpp 的 kChartDlEnabled）：关着（当前默认）
-# 时本包不带 chartdl.exe，README/SETUP 也不随包发，charts/ 说明用无 chartdl
-# 的版本，CPU / 镜像地址两道闸门跳过 chartdl.exe。打开开关重编重打包即恢复。
+# chartdl 总开关（chartdl_feature.hpp 的 kChartDlEnabled）打开时，本包带
+# chartdl.exe、README/SETUP 和带下载器说明的 charts/ 文件。关闭时这些内容会随包
+# 一起隐藏。当前默认打开，资源源地址统一由 chartdl 适配 storage.sekai.best。
 #
 # assets/ IS bundled by default so the download is plug-and-play: the game
 # loads its sprites, UI sounds and splash art from <exe>/assets at

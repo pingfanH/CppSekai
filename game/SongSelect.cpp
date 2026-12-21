@@ -1408,6 +1408,7 @@ void loadUserData(const std::string& path, UserSettings& settings,
             settings.showFps = s.value("showFps", settings.showFps);
             settings.laneKeys = s.value("laneKeys", settings.laneKeys);
             settings.chuniPad = s.value("chuniPad", settings.chuniPad);
+            settings.chuniPort = s.value("chuniPort", settings.chuniPort);
             settings.flickKey = s.value("flickKey", settings.flickKey);
             settings.favoriteMusicIds = s.value("favoriteMusicIds", settings.favoriteMusicIds);
             settings.recentSusPaths = s.value("recentSusPaths", settings.recentSusPaths);
@@ -1603,6 +1604,7 @@ void saveUserData(const std::string& path, const UserSettings& settings,
         {"showFps", settings.showFps},
         {"laneKeys", settings.laneKeys},
         {"chuniPad", settings.chuniPad},
+        {"chuniPort", settings.chuniPort},
         {"flickKey", settings.flickKey},
         {"favoriteMusicIds", settings.favoriteMusicIds},
         {"recentSusPaths", settings.recentSusPaths},

@@ -21,6 +21,7 @@
 #include "platform/VideoPlayer.hpp"
 #include "platform/SystemMedia.hpp"
 #include "platform/ChartDlGuide.hpp"
+#include "platform/NyanithmPad.hpp"
 #include "platform/SonolusImport.hpp" // Sonolus 谱面导入（SONOLUS-COMPAT.md）
 #include "game/Intro.hpp"
 #include "game/DecideBurst.hpp"
@@ -61,6 +62,7 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -536,20 +538,9 @@ namespace
         SDLK_g, SDLK_b, SDLK_h, SDLK_n, SDLK_j, SDLK_m,
     };
 
-    // 中二节奏手台（CHUNITHM 家用手台）这一整套（固定键位、AIR / 空键 Flick、
-    // 设置里的开关、按键映射卡片里那一行）2026-12-09 起**从界面上下掉了**。
-    //
-    // 理由：没有实机，键位只到"固件源码 + 模拟按键"这一层（见
-    // design-notes/chunithm-pad.md），摆出来等于让玩家当测试员。代码一个字没删：
-    // 键位表、chuniPad / flickKey 两个存档字段、AIR 与空键的处理都还在，把下面
-    // 这个常量改回 true 就原样长回来 —— 恢复时记得把 README 的两条「手台」FAQ、
-    // design-notes/chunithm-pad.md §5 记的界面位置、以及那边文件头的「2026-12-09
-    // 起 UI 隐藏」备注一起改回去。
-    //
-    // **隐藏 = 也停止生效**：下面两处按键处理都拿它做前置条件，所以老存档里
-    // 已经打开的 chuniPad 不会继续偷偷改那 24 个轨道键 / 11 个 AIR 键的语义；
-    // 值本身照旧留在 userdata.json 里，开关回来它才重新接管。
-    constexpr bool kShowChuniPadUi = false;
+    // 中二节奏手台的键盘 HID 与 nyanithm/chuniio 串口输入共用这套轨道和
+    // Flick 判定。开关打开时，键盘固件照旧可用，串口手台若已连接会同时接入。
+    constexpr bool kShowChuniPadUi = true;
 
     // 中二节奏手台（CHUNITHM 家用手台）的键盘 HID 固件，见
     // design-notes/chunithm-pad.md。两家常见固件（Sucareto 的 16 键、chu_pico /
@@ -821,7 +812,7 @@ namespace
             "                [--width <px>] [--height <px>] [--window <mode>] [--fps <n>]\n"
             "                [--judge-sheet] [--judge-frame <n>] [--test-hits]\n"
             "                [--show-pause-dialog] [--test-restart] [--restart-at <sec>]\n"
-            "                [--result-preview] [--result-at <sec>] [--help]\n"
+            "                [--result-preview] [--result-at <sec>] [--chuni-port <COMx>] [--help]\n"
             "                [--confirm-flash [<sec>]] [--settings] [--settings-tab <n>]\n"
             "                [--profile] [--guess] [--singer-panel] [--select-filter] [--unit <0-7>] [--player <name[:org]>]\n"
             "                [--player-rank <n>] [--player-exp <0..1>] [--avatar <image>]\n\n"
@@ -870,6 +861,8 @@ namespace
             "                affected. Useful for high-DPI displays.\n"
             "--fps: cap the frame rate in addition to vsync (0 = vsync only). Lower\n"
             "       values (e.g. 30/60) reduce GPU/CPU load and power draw.\n"
+            "--chuni-port <COMx>: use the nyanithm/chuniio serial controller on this port\n"
+            "                (the controller switch is in 设置 -> 演奏; empty = auto scan).\n"
             "Keyboard: Z S X D C V G B H N J M = 12 lanes\n"
             "          SPACE = pause, F = fullscreen, H = debug panel, ESC = back/quit\n"
             "--test-hits: fire the hit effects for upcoming notes without input (debug).\n"
@@ -1669,6 +1662,8 @@ int main(int argc, char** argv)
     // 通知主循环，由主循环按 state 决定是退出还是弹确认卡（见 requestWindowClose）。
     // 声明在这里是因为 SDL_RegisterEvents 那句在主函数很靠前的位置。
     Uint32 closeRequestEventType = 0;
+    Uint32 nyanithmEventType = 0;
+    platform::NyanithmPad nyanithmPad;
     // --associate-sus / --unassociate-sus：装 / 卸 .sus 文件关联，做完就退出。
     // 给脚本和安装程序用（设置卡片里那个开关调的是同一对函数）。
     int susAssocAction = 0; // 1 = 装，-1 = 卸
@@ -1682,6 +1677,8 @@ int main(int argc, char** argv)
     bool hideTouchFeedback = true; // hide the system touch ripple over our window
     bool simpleEffects = false;    // 弱化打击特效: basic hit layer only (see EffectView)
     bool showFps = false;          // 左下角显示帧率（只在演奏画面）
+    std::string chuniPortArg;
+    bool chuniPortGiven = false;
 
     // Settings that also live in userdata.json (loaded below). Flags present on
     // the command line win over the saved values; these record which were given.
@@ -1752,6 +1749,10 @@ int main(int argc, char** argv)
         } else if (arg == "--fake-pad" && i + 1 < utf8Argc) {
             // Headless check for the controller bindings (see padDown()).
             fakePadButton = utf8Argv[++i];
+        } else if ((arg == "--chuni-port" || arg == "--nyanithm-port")
+            && i + 1 < utf8Argc) {
+            chuniPortArg = utf8Argv[++i];
+            chuniPortGiven = true;
         } else if (arg == "--instance" && i + 1 < utf8Argc) {
             // single = one copy only (default), multi = extra copies take
             // another user. Same as the 系统 page setting.
@@ -2096,6 +2097,8 @@ int main(int argc, char** argv)
     // （SDL 自己那条 SDL_WINDOWEVENT_CLOSE 到不了 —— 窗口在那之前就被销毁了）。
     closeRequestEventType = SDL_RegisterEvents(1);
     platform::logf(platform::LogSystem, "[window] close-request event type %u\n", closeRequestEventType);
+    nyanithmEventType = SDL_RegisterEvents(1);
+    platform::logf(platform::LogInput, "[nyanithm] input event type %u\n", nyanithmEventType);
     std::fflush(stdout);
     // Touch must synthesize mouse events or ImGui (which only reads mouse)
     // ignores taps entirely: every UI element (song list, settings, dialogs)
@@ -2305,6 +2308,9 @@ int main(int argc, char** argv)
             std::fflush(stdout);
         }
     }
+    if (chuniPortGiven) {
+        userSettings.chuniPort = chuniPortArg;
+    }
     // --player / --player-rank override what the file just loaded (headless
     // checks: they must never write a fixture into the player's own save).
     if (cliAvatarGiven) {
@@ -2415,6 +2421,12 @@ int main(int argc, char** argv)
     hideTouchFeedback = userSettings.hideTouchFeedback;
     simpleEffects = userSettings.simpleEffects;
     showFps = userSettings.showFps;
+    if (kShowChuniPadUi && userSettings.chuniPad) {
+        std::string nyanithmError;
+        if (!nyanithmPad.start(userSettings.chuniPort, nyanithmEventType, nyanithmError)) {
+            platform::logf(platform::LogInput, "[nyanithm] disabled: %s\n", nyanithmError.c_str());
+        }
+    }
     // Flick / touch debug log (settings > 判定 > 触摸轨迹日志). Truncates it at
     // boot when it is on, so every run starts with a clean log.
     gFlickLog.setEnabled(userSettings.debugLog || gForceFlickLog);
@@ -3156,13 +3168,9 @@ int main(int argc, char** argv)
                     "holdTail=%.0f holdStart=%.0f linked=%d\n",
             windows.perfectMs, windows.greatMs, windows.goodMs, windows.badMs, windows.missAfterMs,
             windows.holdTailGraceMs, windows.holdStartGraceMs, userSettings.linkBadMiss ? 1 : 0);
-        // 手台 / 空键 Flick 也打一行：接上手台发现"按了没反应"时，先看这里是
-        // 不是 off（以及 Flick 绑的是哪个键）。2026-12-09 起这两个功能在界面上
-        // 藏了、行为也停了（kShowChuniPadUi），所以这里打的是**实际生效**的值：
-        // 老存档里开着的 chuniPad / 绑过的 flickKey 会打 0 / none，值本身还在
-        // userdata.json 里，开关回来它才重新算数。
-        platform::logf(platform::LogSystem, "[settings] chunithm pad=%d flickKey=%s\n",
+        platform::logf(platform::LogSystem, "[settings] chunithm pad=%d port=%s flickKey=%s\n",
             (kShowChuniPadUi && userSettings.chuniPad) ? 1 : 0,
+            userSettings.chuniPort.empty() ? "auto" : userSettings.chuniPort.c_str(),
             (kShowChuniPadUi && userSettings.flickKey != 0)
                 ? SDL_GetKeyName(static_cast<SDL_Keycode>(userSettings.flickKey))
                 : "none");
@@ -4257,6 +4265,56 @@ int main(int argc, char** argv)
         const game::Judge result = judgement.flickAny(static_cast<float>(songTime));
         if (result != game::Judge::None) {
             playHitSe(audio, judgement, seVolume);
+        }
+    };
+
+    // nyanithm/chuniio serial frames carry 32 touch channels and six AIR bits.
+    // The physical channel order is mirrored by the controller: channels 31/32
+    // are the leftmost lane and channels 1/2 are the rightmost. As with the
+    // keyboard HID layout, CppSekai uses the middle twelve of the sixteen
+    // physical lanes. Both touch sensors in one physical lane share a lane
+    // state, so pressing either one produces one note edge.
+    std::uint32_t nyanithmTouchMask = 0;
+    std::uint8_t nyanithmAir = 0;
+    const auto handleNyanithmFrame = [&](std::uint32_t touchMask, std::uint8_t air,
+                                         Uint32 eventMs) {
+        const std::uint32_t oldTouchMask = nyanithmTouchMask;
+        const std::uint8_t oldAir = nyanithmAir;
+        nyanithmTouchMask = touchMask;
+        nyanithmAir = air;
+        if (state != AppState::Play || autoPlay || paused) {
+            return;
+        }
+
+        const double songTime = songTimeAtEvent(eventMs);
+        for (int lane = 0; lane < 12; ++lane) {
+            const int physicalLane = lane + 2;
+            const int firstChannel = 2 * (15 - physicalLane);
+            const std::uint32_t laneBits = (1u << firstChannel) | (1u << (firstChannel + 1));
+            const bool wasPressed = (oldTouchMask & laneBits) != 0;
+            const bool isPressed = (touchMask & laneBits) != 0;
+            if (isPressed && !wasPressed) {
+                if (std::getenv("CPSEKAI_KEY_LOG") != nullptr) {
+                    platform::logf(platform::LogInput,
+                        "[nyanithm] lane %d channels %d/%d t=%.3f\n", lane + 1,
+                        firstChannel + 1, firstChannel + 2, songTime);
+                }
+                pressLane(lane, songTime);
+            } else if (!isPressed && wasPressed) {
+                keyHeld[lane] = false;
+            }
+        }
+
+        const std::uint8_t risingAir = static_cast<std::uint8_t>(air & ~oldAir);
+        for (int sensor = 0; sensor < 6; ++sensor) {
+            if ((risingAir & (1u << sensor)) == 0) {
+                continue;
+            }
+            if (std::getenv("CPSEKAI_KEY_LOG") != nullptr) {
+                platform::logf(platform::LogInput, "[nyanithm] AIR %d t=%.3f\n", sensor + 1,
+                    songTime);
+            }
+            pressFlickKey(songTime);
         }
     };
 
@@ -5559,20 +5617,28 @@ int main(int argc, char** argv)
                         if (ui::capsuleButton(keyLabel, ImVec2(w, 40.0f * s), false)) {
                             keymapCardOpen = true;
                         }
-                        // 中二节奏手台（CHUNITHM 家用手台）：16/32 键键盘固件，
-                        // 固定键位见 design-notes/chunithm-pad.md。默认关 —— 它只
-                        // 在演奏中接管那 12 个键，菜单里仍是普通键盘。
-                        // 2026-12-09 起整块隐藏（kShowChuniPadUi），见那个常量的
-                        // 注释；隐藏时连那一行说明也不留，这一栏就只剩按键映射。
+                        // 中二节奏手台（CHUNITHM 家用手台）：支持键盘 HID 固件，
+                        // 也支持 nyanithm/chuniio 串口协议。默认关，只在演奏中接管
+                        // 中间 12 轨和 AIR Flick。
                         if constexpr (kShowChuniPadUi) {
                             colSet(0);
                             bool chuniPadBox = userSettings.chuniPad;
-                            ui::checkBox("中二节奏手台", &chuniPadBox, w);
+                            ui::checkBox("中二节奏手台（nyanithm）", &chuniPadBox, w);
                             if (chuniPadBox != userSettings.chuniPad) {
                                 userSettings.chuniPad = chuniPadBox;
                                 persistUserData();
-                                platform::logf(platform::LogSystem, "[settings] chunithm pad %s\n",
+                                platform::logf(platform::LogInput, "[settings] chunithm pad %s\n",
                                     userSettings.chuniPad ? "on" : "off");
+                                if (userSettings.chuniPad) {
+                                    std::string nyanithmError;
+                                    if (!nyanithmPad.start(userSettings.chuniPort, nyanithmEventType,
+                                            nyanithmError)) {
+                                        platform::logf(platform::LogInput,
+                                            "[nyanithm] disabled: %s\n", nyanithmError.c_str());
+                                    }
+                                } else {
+                                    nyanithmPad.stop();
+                                }
                                 std::fflush(stdout);
                             }
                             if (userSettings.chuniPad) {
@@ -5580,7 +5646,9 @@ int main(int argc, char** argv)
                                 // TextWrapped() re-pushes wrap-at-window-edge, so the
                                 // column width has to go through TextUnformatted().
                                 ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + w);
-                                ImGui::TextUnformatted("中间 12 列（上下排）= 12 轨，AIR 键 = Flick");
+                                ImGui::TextUnformatted(
+                                    "中间 12 列（上下排）= 12 轨，AIR 键 = Flick；"
+                                    "串口留空自动检测，也可用 --chuni-port COM3 指定。");
                                 ImGui::PopTextWrapPos();
                             }
                         }
@@ -6977,9 +7045,8 @@ int main(int argc, char** argv)
             }
 
             // 「空键 Flick」：手台没有滑动方向，绑一个空键按一下就清掉时间上
-            // 最近的那个 Flick（左右箭头也能清）。手台模式下 AIR 键也走这条路。
-            // 2026-12-09 起和手台一起隐藏（kShowChuniPadUi）：它当初就是为手台
-            // 加的，属性上属于同一套；键盘玩家的左右 Flick 回到鼠标/触摸。
+            // 最近的那个 Flick（左右箭头也能清）。键盘 HID 和串口手台的 AIR 键
+            // 也走同一条判定路径。
             if constexpr (kShowChuniPadUi) {
                 ImGui::SetCursorScreenPos(ImVec2(cardLeft + padX,
                     ImGui::GetCursorScreenPos().y + 14.0f * s));
@@ -8804,6 +8871,14 @@ int main(int argc, char** argv)
                 // （见窗口过程那段 —— 直接让 SDL 处理的话窗口当场就销毁了）。
                 if (closeRequestEventType != 0 && event.type == closeRequestEventType) {
                     requestWindowClose();
+                    continue;
+                }
+                if (nyanithmEventType != 0 && event.type == nyanithmEventType) {
+                    const std::uint32_t touchMask = static_cast<std::uint32_t>(
+                        reinterpret_cast<std::uintptr_t>(event.user.data1));
+                    const std::uint8_t air = static_cast<std::uint8_t>(
+                        reinterpret_cast<std::uintptr_t>(event.user.data2));
+                    handleNyanithmFrame(touchMask, air, event.user.timestamp);
                     continue;
                 }
                 mapPointerEvent(event);
@@ -13421,6 +13496,7 @@ int main(int argc, char** argv)
     ImGui::DestroyContext();
     SDL_GL_DeleteContext(glContext);
     SDL_DestroyWindow(window);
+    nyanithmPad.stop();
     SDL_Quit();
     return 0;
 }
