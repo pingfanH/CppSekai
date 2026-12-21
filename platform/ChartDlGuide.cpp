@@ -1,4 +1,5 @@
 // CppSekai - Win32 side of the tutorial's chartdl guidance (see the header).
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #define UNICODE
@@ -437,3 +438,26 @@ void guideHide()
 }
 
 } // namespace platform
+#else
+
+#include "ChartDlGuide.hpp"
+
+namespace platform
+{
+
+bool chartDlWindow(void**) { return false; }
+bool chartDlRect(void**, int, void*) { return false; }
+std::wstring chartDlText(int) { return {}; }
+int chartDlSelectedCount() { return 0; }
+int chartDlCheckedCount() { return 0; }
+int chartDlProgress() { return -1; }
+bool chartDlSearchHasText() { return false; }
+bool chartDlSongSelected() { return false; }
+bool chartDlEasyChecked() { return false; }
+bool chartDlDownloadDone() { return false; }
+void chartDlArrange() {}
+void guideShow(void*, const wchar_t*) {}
+void guideHide() {}
+
+} // namespace platform
+#endif

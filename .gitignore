@@ -1,5 +1,6 @@
 # Build output
 build/
+build-linux/
 
 # Bundled toolchain (~300MB; re-fetch with: bash setup.sh)
 toolchain/

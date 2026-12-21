@@ -450,6 +450,11 @@ main.cpp          # SDL2 窗口、事件循环、输入映射、ImGui HUD、截�
 bash build.sh          # 仅需 Git Bash；产物 build/cppsekai.exe + SDL2.dll + assets/
 ```
 
+Linux 本机构建走 `bash build-linux.sh`，需要 SDL2 和 OpenGL 开发文件。可用
+`SDL2_ROOT=/opt/SDL2 bash build-linux.sh` 指定 SDL2 前缀，产物写入
+`build-linux/cppsekai`。Linux 目标保持本地谱面演奏和 SDL/OpenGL 界面，平台专用
+系统集成、多人共享、独立下载器和 2D MV 解码使用 Windows 构建。
+
 - 编译器是自带的 zig 0.14.1（`toolchain/`），**不要用 0.16**（其 c++ 驱动会吞 `-I`）。
 - ⚠ **`CXXFLAGS` 里的 `-mcpu=baseline` 不能删**（2026-09-25 加，详见 [`design-notes/cpu-baseline.md`](design-notes/cpu-baseline.md)）：zig 不给
   `-mcpu` 时默认目标是 **native**＝构建这台机器的 CPU（这里是 Alder Lake），产物里会带 AVX2 /
@@ -539,6 +544,8 @@ bash build.sh          # 仅需 Git Bash；产物 build/cppsekai.exe + SDL2.dll 
 
 ## 系统要求
 
+- Linux 目标需要 C++20 编译器、SDL2 开发文件和 OpenGL 3.3 core 开发文件。它是
+  单机本地演奏目标，输出为 `build-linux/cppsekai`。
 - Windows 7 SP1 及以上（miniaudio / SDL2 兼容底线）。OpenGL 3.3 core（约 2008 年后的 GPU 均可）。
   **CPU 要求 = x86-64 基线本身**（SSE2；2003 年 x86-64 出现之后的任何 64 位 CPU：Athlon 64 /
   Pentium 4 EM64T / Core 2 / K8~K10 / Atom 都行），这是 `-mcpu=baseline` 刻意保住的，实测见

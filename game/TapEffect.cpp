@@ -332,7 +332,11 @@ bool TapEffect::load(platform::Renderer& renderer, const std::string& fxDir, std
             *entry.out = 0;
             continue;
         }
+#ifdef CPSEKAI_LINUX_BUILD
+        *entry.out = reinterpret_cast<ImTextureID>(static_cast<std::uintptr_t>(id));
+#else
         *entry.out = static_cast<ImTextureID>(id);
+#endif
         anyLoaded = true;
     }
     return anyLoaded;

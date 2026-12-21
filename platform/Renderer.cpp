@@ -17,18 +17,40 @@
 namespace gl
 {
 // GL 1.2+ constants missing from MinGW's gl.h.
+#ifndef GL_COMPILE_STATUS
 constexpr unsigned int GL_COMPILE_STATUS = 0x8B81;
+#endif
+#ifndef GL_LINK_STATUS
 constexpr unsigned int GL_LINK_STATUS = 0x8B82;
+#endif
+#ifndef GL_VERTEX_SHADER
 constexpr unsigned int GL_VERTEX_SHADER = 0x8B31;
+#endif
+#ifndef GL_FRAGMENT_SHADER
 constexpr unsigned int GL_FRAGMENT_SHADER = 0x8B30;
+#endif
+#ifndef GL_ARRAY_BUFFER
 constexpr unsigned int GL_ARRAY_BUFFER = 0x8892;
+#endif
+#ifndef GL_DYNAMIC_DRAW
 constexpr unsigned int GL_DYNAMIC_DRAW = 0x88E8;
+#endif
+#ifndef GL_CLAMP_TO_EDGE
 constexpr unsigned int GL_CLAMP_TO_EDGE = 0x812F;
+#endif
+#ifndef GL_TEXTURE0
 constexpr unsigned int GL_TEXTURE0 = 0x84C0;
+#endif
 // Framebuffer objects (GL 3.0) - used for the fixed-resolution render target.
+#ifndef GL_FRAMEBUFFER
 constexpr unsigned int GL_FRAMEBUFFER = 0x8D40;
+#endif
+#ifndef GL_COLOR_ATTACHMENT0
 constexpr unsigned int GL_COLOR_ATTACHMENT0 = 0x8CE0;
+#endif
+#ifndef GL_FRAMEBUFFER_COMPLETE
 constexpr unsigned int GL_FRAMEBUFFER_COMPLETE = 0x8CD5;
+#endif
 // GL_RGBA8 comes from gl.h itself (the internal format of the render target).
 using GLsizeiptr = ptrdiff_t;
 
@@ -1602,7 +1624,7 @@ void Renderer::drawVertices(const Texture& texture, const std::vector<float>& ve
     glBindVertexArray(mVao);
     glBindBuffer(GL_ARRAY_BUFFER, mVbo);
     glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(float)), vertices.data(), GL_DYNAMIC_DRAW);
-    glActiveTexture(GL_TEXTURE0);
+    gl::glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texture.id);
     glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size() / FLOATS_PER_VERTEX));
     glBindVertexArray(0);

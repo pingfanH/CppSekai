@@ -9,6 +9,8 @@
 // publishes a target frame and picks up decoded frames, it never decodes.
 #include "platform/VideoPlayer.hpp"
 
+#ifdef CPSEKAI_ENABLE_FFMPEG
+
 #include "path_utf8.hpp"
 #include "platform/Log.hpp"
 
@@ -355,3 +357,49 @@ void VideoPlayer::close()
 }
 
 } // namespace platform
+#else
+
+namespace platform
+{
+
+VideoPlayer::~VideoPlayer()
+{
+    close();
+}
+
+bool VideoPlayer::open(const std::string&, int, std::string& outError)
+{
+    close();
+    outError = "2D MV decoding is unavailable in this Linux build";
+    return false;
+}
+
+void VideoPlayer::setTargetFrame(int) {}
+bool VideoPlayer::pollNewFrame() { return false; }
+
+void VideoPlayer::close()
+{
+    mFmt = nullptr;
+    mDec = nullptr;
+    mSws = nullptr;
+    mPacket = nullptr;
+    mAvFrame = nullptr;
+    mStreamIndex = -1;
+    mWidth = 0;
+    mHeight = 0;
+    mFrame = -1;
+    mFrameReady.store(-1);
+    mFrameUploaded.store(-1);
+    mTargetFrame.store(-1);
+    mRewindTo.store(-1);
+    mFirstSeekDone.store(false);
+    mEnded.store(false);
+    mStop.store(false);
+    mWrite.clear();
+    std::lock_guard<std::mutex> lock(mMutex);
+    mReady.clear();
+    mUpload.clear();
+}
+
+} // namespace platform
+#endif

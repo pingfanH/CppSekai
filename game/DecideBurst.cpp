@@ -98,7 +98,11 @@ bool DecideBurst::load(platform::Renderer& renderer, const std::string& fxDir, s
     for (const Entry& entry : entries) {
         std::string error;
         const GLuint id = renderer.loadUiTexture(fxDir + "\\" + entry.file, error);
+#ifdef CPSEKAI_LINUX_BUILD
+        *entry.out = reinterpret_cast<ImTextureID>(static_cast<std::uintptr_t>(id));
+#else
         *entry.out = static_cast<ImTextureID>(static_cast<std::uintptr_t>(id));
+#endif
         if (id != 0) {
             any = true;
         } else {

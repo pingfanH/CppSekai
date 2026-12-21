@@ -5995,7 +5995,7 @@ int drawSongSelect(platform::Renderer& renderer, const std::vector<ChartEntry>& 
         const ImVec2 p0(unitStripX, stripTop);
         const ImVec2 p1(unitStripX + unitStripW, stripBot);
         if (plate != 0) {
-            const ImTextureID tid = reinterpret_cast<ImTextureID>(static_cast<std::uintptr_t>(plate));
+            ImTextureID tid = reinterpret_cast<ImTextureID>(static_cast<std::uintptr_t>(plate));
             const float cap = 68.0f * k;      // source cap radius (68 of 1024 rows)
             const float vcap = 68.0f / 1024.0f;
             dl->AddImage(tid, p0, ImVec2(p1.x, p0.y + cap), ImVec2(0.0f, 0.0f), ImVec2(1.0f, vcap));

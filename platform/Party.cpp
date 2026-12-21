@@ -2,15 +2,19 @@
 #include "Party.hpp"
 #include "platform/Log.hpp"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
+#ifdef _WIN32
 namespace platform
 {
 namespace
@@ -1046,3 +1050,79 @@ std::vector<PartyResultRow> PartyLink::results() const
 }
 
 } // namespace platform
+#else
+
+namespace platform
+{
+
+bool traceEnabled()
+{
+    return false;
+}
+
+bool PartyLink::init()
+{
+    mActive = false;
+    mSlot = -1;
+    return false;
+}
+
+void PartyLink::shutdown()
+{
+    mActive = false;
+    mSlot = -1;
+    mMapping = nullptr;
+    mView = nullptr;
+}
+
+bool PartyLink::roomExists() { return false; }
+void PartyLink::update() {}
+bool PartyLink::isHost() const { return false; }
+bool PartyLink::hostAlive() const { return false; }
+int PartyLink::playerCount() const { return 0; }
+void PartyLink::publishHostClock(double) {}
+bool PartyLink::readHostClock(double&, std::uint64_t&) const { return false; }
+void PartyLink::setName(const std::string&) {}
+void PartyLink::setAvatar(const std::string&) {}
+void PartyLink::setSeat(int) {}
+void PartyLink::setReady(bool) {}
+void PartyLink::setDifficulty(int) {}
+void PartyLink::setPlayingScore(double, int, float) {}
+void PartyLink::clearPlayingScore() {}
+void PartyLink::requestSkip() {}
+int PartyLink::skipTotal() const { return 0; }
+void PartyLink::lockSong(int, const std::string&, const std::string&, int, int) {}
+void PartyLink::beginLoading() {}
+void PartyLink::armStart(std::uint64_t) {}
+void PartyLink::setPhase(int) {}
+void PartyLink::setHostPaused(bool) {}
+void PartyLink::publishTrackEnd(double) {}
+double PartyLink::readTrackEnd() const { return 0.0; }
+void PartyLink::releaseSong() {}
+PartyState PartyLink::read() const { return {}; }
+std::vector<PartyPlayer> PartyLink::players() const { return {}; }
+bool PartyLink::allReady() const { return false; }
+bool PartyLink::allLoaded() const { return false; }
+void PartyLink::publishResult(const PartyResult&) {}
+bool PartyLink::allResultsIn() const { return false; }
+bool PartyLink::decideAwards() { return false; }
+int PartyLink::mvpSlot() const { return -1; }
+int PartyLink::superStarSlot() const { return -1; }
+std::vector<PartyResultRow> PartyLink::results() const { return {}; }
+
+std::uint64_t PartyLink::nowCounter()
+{
+    return static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+}
+
+double PartyLink::counterFrequency() { return 1000000000.0; }
+
+double PartyLink::counterToSeconds(std::uint64_t counter)
+{
+    return static_cast<double>(counter) / counterFrequency();
+}
+
+} // namespace platform
+#endif

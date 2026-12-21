@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Build the native Linux target.
+#
+# The Linux build keeps local chart playback and the SDL/OpenGL UI. Win32-only
+# integrations such as chartdl process control, SMTC, native menus, shared-page
+# multiplayer and 2D MV decoding are disabled by their platform stubs.
+#
+# Dependencies
+#   * C++20 compiler
+#   * SDL2 development files, found through pkg-config or SDL2_ROOT
+#   * OpenGL development files, found through pkg-config or -lGL
+#
+# Example when SDL2 is installed in a custom prefix
+#   SDL2_ROOT=/opt/SDL2 bash build-linux.sh
+set -e
+cd "$(dirname "$0")"
+
+CXX="${CXX:-g++}"
+OUT="${OUT:-build-linux/cppsekai}"
+
+SDL_CFLAGS=()
+SDL_LIBS=()
+if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists sdl2; then
+    read -r -a SDL_CFLAGS <<< "$(pkg-config --cflags sdl2)"
+    read -r -a SDL_LIBS <<< "$(pkg-config --libs sdl2)"
+elif [ -n "${SDL2_ROOT:-}" ] && [ -f "$SDL2_ROOT/include/SDL2/SDL.h" ]; then
+    SDL_CFLAGS=(-I"$SDL2_ROOT/include/SDL2")
+    if [ -d "$SDL2_ROOT/include-config-release/SDL2" ]; then
+        SDL_CFLAGS+=(-I"$SDL2_ROOT/include-config-release/SDL2" -I"$SDL2_ROOT/include-config-release")
+    fi
+    SDL_LIB_DIR="$SDL2_ROOT/lib"
+    if [ ! -d "$SDL_LIB_DIR" ] && [ -f "$SDL2_ROOT/libSDL2.a" ]; then
+        SDL_LIB_DIR="$SDL2_ROOT"
+    fi
+    SDL_LIBS=(-L"$SDL_LIB_DIR" -lSDL2)
+else
+    echo "build-linux.sh: SDL2 development files were not found" >&2
+    echo "Install SDL2 with pkg-config, or set SDL2_ROOT to its prefix." >&2
+    exit 1
+fi
+
+GL_CFLAGS=()
+GL_LIBS=(-lGL)
+if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists gl; then
+    read -r -a GL_CFLAGS <<< "$(pkg-config --cflags gl)"
+    read -r -a GL_LIBS <<< "$(pkg-config --libs gl)"
+fi
+
+mkdir -p "$(dirname "$OUT")"
+
+SOURCES=(
+    main.cpp
+    platform/*.cpp
+    game/*.cpp
+    core/native/src/mmw_preview.cpp
+    core/native/mmw_port/*.cpp
+    core/native/mmw_port/Rendering/*.cpp
+    third_party/imgui/*.cpp
+)
+
+"$CXX" -std=c++20 -O2 \
+    -DCPSEKAI_LINUX_BUILD -D_XM_NO_INTRINSICS_ -DImTextureID='void*' \
+    -I. -Ithird_party -Icore/native -Icore/native/src -Icore/native/generated \
+    -Ithird_party/DirectXMath/Inc -Ithird_party/imgui \
+    "${SDL_CFLAGS[@]}" "${GL_CFLAGS[@]}" \
+    -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
+    "${SOURCES[@]}" \
+    "${SDL_LIBS[@]}" "${GL_LIBS[@]}" -ldl -pthread -lm \
+    -o "$OUT"
+
+echo "build OK -> $OUT"

@@ -800,6 +800,14 @@ namespace
     }
 #endif
 
+#ifndef _WIN32
+    void setImeRectOnChange(ImGuiContext*, ImGuiViewport*, ImGuiPlatformImeData*) {}
+    void switchImeToAscii(SDL_Window*) {}
+    std::string browseForChart(void*, const std::string&) { return {}; }
+    bool browseForCharts(void*, const std::string&, std::vector<std::string>&) { return false; }
+    int importSelectedCharts(const std::string&, const std::vector<std::string>&) { return 0; }
+#endif
+
     void printUsage()
     {        std::printf(
             "CppSekai - Project SEKAI style SUS chart player\n"
@@ -2188,6 +2196,7 @@ int main(int argc, char** argv)
     // The guard is a named mutex (Local\ so it is per logon session) held for
     // the rest of the process; the OS releases it on exit, even after a crash.
     // ------------------------------------------------------------------
+#ifdef _WIN32
     HANDLE singleInstanceLock = nullptr;
     HANDLE profileLock = nullptr;
     {
@@ -2308,6 +2317,7 @@ int main(int argc, char** argv)
             std::fflush(stdout);
         }
     }
+#endif
     if (chuniPortGiven) {
         userSettings.chuniPort = chuniPortArg;
     }
@@ -3996,7 +4006,7 @@ int main(int argc, char** argv)
     std::string chartDlPath;        // resolved exe path, so the search runs once
     bool chartDlMissing = false;    // reported once, not every frame
 
-    auto chartDlWindow = []() -> HWND {
+    auto chartDlWindow = []() {
 #ifdef _WIN32
         // chartdl.cpp registers the window class "CppSekaiChartDl" and gives it
         // a fixed title. The class was "#32770" here for a while - that is the
@@ -4007,7 +4017,7 @@ int main(int argc, char** argv)
         }
         return window;
 #else
-        return nullptr;
+        return static_cast<void*>(nullptr);
 #endif
     };
 
@@ -5047,8 +5057,12 @@ int main(int argc, char** argv)
             platform::logf(platform::LogSystem, "[account] avatar copy failed: %s -> %s (%s)\n",
                 source.c_str(), path_utf8::fromPath(dst).c_str(), ec.message().c_str());
             std::fflush(stdout);
+#ifdef _WIN32
             MessageBoxW(nullptr, L"头像保存失败，请选择另一张图片。", L"CppSekai",
                 MB_OK | MB_ICONWARNING);
+#else
+            platform::logf(platform::LogSystem, "[account] avatar save failed\n");
+#endif
             return false;
         }
         // Drop the previous file (different extension -> different name). A
@@ -8455,6 +8469,8 @@ int main(int argc, char** argv)
     // 别的窗口用 结束所有实例 让我们关：收到这个标记之后就不再弹"要退出吗"那张卡。
     // 由窗口过程写（cppsekaiForceQuitMessage），关窗那条路读。
     bool forceQuitRequested = false;
+#else
+    void* gameWindow = nullptr;
 #endif
     int menuCommand = -1;
     bool menuPauseWanted = false;
@@ -11935,7 +11951,7 @@ int main(int argc, char** argv)
                             // 的那一份（manifest 的 videoFileName），不走
                             // mv/<id4>.* 那套约定 —— 社区谱没有 musicId。
                             const std::filesystem::path candidate =
-                                std::filesystem::path(path_utf8::widen(session.entry.mvPath));
+                                path_utf8::toPath(session.entry.mvPath);
                             if (std::filesystem::exists(candidate, mvEc)) {
                                 mvFile = candidate;
                             } else {
@@ -11950,7 +11966,7 @@ int main(int argc, char** argv)
                             // 扩展名先 .mp4 再 .usm：镜像在 2026-12-03 把 2D MV 从
                             // Sofdec2 .usm 换成了 H.264 .mp4，老的 .usm 仍然能播。
                             const std::filesystem::path mvDir =
-                                std::filesystem::path(path_utf8::widen(session.entry.susPath))
+                                path_utf8::toPath(session.entry.susPath)
                                     .parent_path()
                                 / "mv";
                             for (const char* suffix : {"", "_sekai"}) {

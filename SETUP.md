@@ -20,6 +20,16 @@ bash setup.sh          # 拉取工具链（zig + SDL2）和贴图/音效资源
 bash build.sh          # 编译，产物在 build/
 ```
 
+Linux 本机构建使用 `build-linux.sh`。需要 C++20 编译器、SDL2 开发文件和 OpenGL
+开发文件。SDL2 可以通过 `pkg-config` 提供，也可以指定自定义安装目录：
+
+```bash
+SDL2_ROOT=/opt/SDL2 bash build-linux.sh
+```
+
+产物是 `build-linux/cppsekai`。Linux 版本提供本地谱面演奏和 SDL/OpenGL 界面，
+系统集成、多人共享、独立下载器和 2D MV 解码保留在 Windows 构建中。
+
 想顺便下测试谱面：
 
 ```bash
