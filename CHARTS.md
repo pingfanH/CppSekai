@@ -22,7 +22,22 @@ CppSekai 的谱面**不随仓库分发**（官方游戏数据，版权原因）�
 
 ---
 
-## 图形界面
+## Linux：在终端下载
+
+在项目目录运行（需要 Python 3.8 或更新版本）：
+
+```bash
+python3 downloader/chartdl.py --list '海底谭'             # 用歌名或别名查 ID
+python3 downloader/chartdl.py --download 75 --diffs master
+./build-linux/cppsekai --charts charts
+```
+
+省略 `--diffs` 会下载可用的五档常规难度；下载多档也可写 `--diffs expert,master`。
+日服和国服独占曲会自动选用对应的 Sekai Viewer 镜像。下载器同时保存一版 BGM、曲绘和曲名信息，
+默认放到项目的 `charts/`，已有文件会跳过。用 `--out` 可以另选目录。
+游戏已打开时，在选曲界面按 **F5** 重扫。
+
+## Windows：图形界面
 
 ```bash
 bash build.sh              # 会连 build/chartdl.exe 一起编出来
@@ -35,7 +50,7 @@ bash build.sh              # 会连 build/chartdl.exe 一起编出来
 
 ---
 
-## 一、最快路径
+## 一、Windows：下载两首示例曲
 
 ```bash
 bash setup.sh --charts    # 下载 0075 / 0127 两首歌的全部 5 个难度 + BGM
@@ -336,7 +351,7 @@ rm music-levels.json && bash setup.sh
 
 ## 八、加完谱面之后
 
-谱面目录**只在游戏启动时扫描一次**，没有运行时热重载。加完文件重启游戏即可。
+加完文件后，在选曲界面按 **F5** 重扫，或重启游戏。
 启动日志里有扫描结果，对不上就看这里：
 
 ```

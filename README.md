@@ -85,7 +85,7 @@ Win7 上还得装一次 UCRT / VC++ 2015-2022 运行库（当然学校电脑基�
 A：为了强调这个项目使用纯 C++ 制作（其实是我根本就不会起名字）
 
 **Q：为什么没有歌 / 列表里是空的？**
-A：仓库不自带谱面与音频。打开附带的 `chartdl.exe` 下载谱面。
+A：Windows 打开 `chartdl.exe`；Linux 在终端运行 `python3 downloader/chartdl.py --download 75`。详见 [CHARTS.md](CHARTS.md)。
 
 **Q：放进去了却不显示 / 歌名显示成 `xxxx master`？**
 A：前者基本是文件名不符合 `<4位id>_<难度>.sus`（或没按 F5 重扫）；后者是缺 sidecar 的 `title`。逐条对照见 **[CHARTS.md](CHARTS.md)** 的「常见问题」。
@@ -128,10 +128,10 @@ A：`chartdl.log` 里看两行：`[http] tls protocols 0x...` 和 `[http] <url> 
 A：`SDL2.dll` 必须和 exe 放同一目录。日志写在**当前工作目录**的 `cppsekai.log`，先看它最后几行。
 
 **Q：能跑在 Linux / macOS / 手机上吗？**
-A：只做 Windows 原生：平台层用了 Win32 的媒体会话、任务栏进度和命名共享内存。想看网页版可以去上游 [sekai-mmw-preview-web](https://github.com/watagashi-uni/sekai-mmw-preview-web)。
+A：支持 Windows 和 [Linux 原生构建](SETUP.md)。想在 macOS 或手机上用，可以试试上游 [sekai-mmw-preview-web](https://github.com/watagashi-uni/sekai-mmw-preview-web) 网页版。
 
 **Q：会联网吗？会上传什么吗？**
-A：游戏本体**没有任何网络代码**。只有 `chartdl.exe` 下载谱面时会联网（地址来自公开的资源镜像），也不上传任何东西。
+A：游戏本体不联网。谱面下载器从公开资源镜像下载文件，不上传数据。
 
 **Q：为什么不 ignore 掉 .workbuddy 文件夹？**
 A：我同时使用两台电脑开发，这样做纯粹是用来同步记忆，你后面 clone 我的仓库有记忆也可以避免踩坑。

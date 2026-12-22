@@ -37,9 +37,18 @@ SDL2_ROOT=/opt/SDL2 bash build-linux.sh
 
 产物是 `build-linux/cppsekai`。构建脚本会在可执行文件旁创建指向项目 `assets/` 的链接，
 因此可以从任意工作目录启动。Linux 版本提供本地谱面演奏和 SDL/OpenGL 界面，
-系统集成、多人共享、独立下载器和 2D MV 解码保留在 Windows 构建中。
+系统集成、多人共享、图形下载器和 2D MV 解码保留在 Windows 构建中。
 
-想顺便下测试谱面：
+Linux 下载谱面使用 Python 3.8 或更新版本：
+
+```bash
+python3 downloader/chartdl.py --download 75 --diffs master
+./build-linux/cppsekai --charts charts
+```
+
+查 ID 或下载其他难度见 [CHARTS.md](CHARTS.md#linux在终端下载)。
+
+Windows 下想在配置环境时顺便下载测试谱面：
 
 ```bash
 bash setup.sh --charts # 额外下载 0075 / 0127 两张谱 + BGM 到 charts/
