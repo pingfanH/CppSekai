@@ -65,7 +65,7 @@ CppSekai (AGPL-3.0-only)  ← 本仓库        加平台层、判定引擎、UI�
 
 | 库 | 许可 | 用途 | 位置 |
 |---|---|---|---|
-| Dear ImGui | MIT | 全部 UI（HUD / 结算 / 设置 / 弹窗 / 选曲） | `third_party/imgui/`（含 SDL2 与 OpenGL3 后端） |
+| Dear ImGui | MIT | 全部 UI（HUD / 结算 / 设置 / 弹窗 / 选曲） | `third_party/imgui/`（含 SDL2、OpenGL3 后端及 Linux 用的 FreeType 加载器） |
 | miniaudio | MIT-0（等同公有领域） | 音频播放（BGM / 预览 / SE），可任意嵌入 | `third_party/miniaudio.h`（单头） |
 | stb_image | MIT / 公有领域（双授权） | 贴图解码（谱面素材、曲绘） | `third_party/mmw_preview/vendor/stb_image.h`、`third_party/stb_image_write.h` |
 | stb_image_write | 同上 | `--screenshot` 写 PNG | `third_party/stb_image_write.h` |

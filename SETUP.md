@@ -20,8 +20,8 @@ bash setup.sh          # 拉取工具链（zig + SDL2）和贴图/音效资源
 bash build.sh          # 编译，产物在 build/
 ```
 
-Linux 本机构建使用 `build-linux.sh`。需要 C++20 编译器、SDL2 开发文件和 OpenGL
-开发文件。SDL2 可以通过 `pkg-config` 提供，也可以指定自定义安装目录：
+Linux 本机构建使用 `build-linux.sh`。需要 C++20 编译器、SDL2、OpenGL、Fontconfig 和 FreeType
+的开发文件。Fontconfig 和 FreeType 通过 `pkg-config` 查找；SDL2 也可以指定自定义安装目录：
 
 ```bash
 SDL2_ROOT=/opt/SDL2 bash build-linux.sh
@@ -31,6 +31,9 @@ SDL2_ROOT=/opt/SDL2 bash build-linux.sh
 `[window] SDL video driver` 日志会列出实际使用的后端。若显示 `offscreen` 或
 `dummy`，请检查是否设置了 `SDL_VIDEODRIVER`，并确认构建用的 SDL2 带桌面后端。
 离屏后端仍可用于 `--screenshot` 自检。
+
+中文界面和日文歌名使用系统字体。如果显示成问号，安装同时覆盖简体中文和日文的字体
+（如 Noto Sans CJK），再重启游戏。启动日志的 `[intro] system font` 会显示选中的字体。
 
 产物是 `build-linux/cppsekai`。构建脚本会在可执行文件旁创建指向项目 `assets/` 的链接，
 因此可以从任意工作目录启动。Linux 版本提供本地谱面演奏和 SDL/OpenGL 界面，

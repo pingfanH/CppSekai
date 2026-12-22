@@ -17,12 +17,17 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#ifdef __linux__
+#include <memory>
+#endif
 #include <string>
 #include <vector>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#elif defined(__linux__)
+#include <fontconfig/fontconfig.h>
 #endif
 
 namespace game
@@ -212,7 +217,17 @@ namespace
     {
         return static_cast<int>(std::lround(clamp01(v) * 255.0f));
     }
-} // namespace
+#if defined(_WIN32) || defined(__linux__)
+    struct SystemFontCandidate
+    {
+        std::string path;
+        std::string face;
+        unsigned index = 0;
+    };
+
+    // Cover both Japanese song titles and the Simplified Chinese UI.
+    constexpr ImWchar kCjkProbeGlyphs[] = {0x521D, 0x30DF, 0x8A5E, 0x8BBE}; // 初 ミ 詞 设
+#endif
 
 #ifdef _WIN32
     std::string wideToUtf8(const std::wstring& value)
@@ -329,12 +344,6 @@ namespace
         return {};
     }
 
-    struct SystemFontCandidate
-    {
-        std::string path;
-        std::string face;
-    };
-
     // The face Windows itself uses for UI text first (so the game follows the
     // system), then the common CJK faces as a safety net: a latin-only UI font
     // such as Segoe UI would render every song title as tofu.
@@ -410,7 +419,50 @@ namespace
         }
         return candidates;
     }
+#elif defined(__linux__)
+    std::vector<SystemFontCandidate> systemFontCandidates()
+    {
+        std::vector<SystemFontCandidate> candidates;
+        // Ask for the desktop's sans-serif family for the language of the UI.
+        // Keep the full sorted list in case FreeType cannot open the best match.
+        std::unique_ptr<FcPattern, decltype(&FcPatternDestroy)> query(
+            FcNameParse(reinterpret_cast<const FcChar8*>("sans-serif:lang=zh-cn:scalable=true")), FcPatternDestroy);
+        if (!query || !FcConfigSubstitute(nullptr, query.get(), FcMatchPattern)) {
+            return candidates;
+        }
+        FcDefaultSubstitute(query.get());
+        FcResult result;
+        std::unique_ptr<FcFontSet, decltype(&FcFontSetDestroy)> fonts(
+            FcFontSort(nullptr, query.get(), FcFalse, nullptr, &result), FcFontSetDestroy);
+        if (!fonts) {
+            return candidates;
+        }
+        for (int i = 0; i < fonts->nfont; ++i) {
+            FcPattern* font = fonts->fonts[i];
+            FcBool scalable = FcFalse;
+            FcCharSet* charset = nullptr;
+            if (FcPatternGetBool(font, FC_SCALABLE, 0, &scalable) != FcResultMatch || !scalable ||
+                FcPatternGetCharSet(font, FC_CHARSET, 0, &charset) != FcResultMatch ||
+                !std::all_of(std::begin(kCjkProbeGlyphs), std::end(kCjkProbeGlyphs),
+                    [&](ImWchar c) { return FcCharSetHasChar(charset, c); })) {
+                continue;
+            }
+            FcChar8* file = nullptr;
+            FcChar8* family = nullptr;
+            int index = 0;
+            if (FcPatternGetString(font, FC_FILE, 0, &file) != FcResultMatch ||
+                FcPatternGetInteger(font, FC_INDEX, 0, &index) != FcResultMatch || index < 0) {
+                continue;
+            }
+            FcPatternGetString(font, FC_FAMILY, 0, &family);
+            // FreeType uses the high bits for named instances of variable fonts.
+            candidates.push_back({reinterpret_cast<const char*>(file),
+                reinterpret_cast<const char*>(family ? family : file), static_cast<unsigned>(index)});
+        }
+        return candidates;
+    }
 #endif
+} // namespace
 
 // One combined glyph-range array for the body face.
 //
@@ -533,14 +585,8 @@ void loadIntroFonts()
         }
     };
 
-#ifdef _WIN32
-    // The system UI font, and nothing else. 2026-09-19: assets/mmw/font was
-    // removed - the FOT-Rodin pair is a Fontworks *commercial* face (the whole
-    // embedding question in CREDITS.md / COPYRIGHT.md is gone with it) and the
-    // Noto fallback was 16.9 MB for the few hundred glyphs this UI draws. A
-    // candidate is only accepted once it proves it can actually render CJK - a
-    // latin-only face (Segoe UI on a Japanese or Chinese desktop, for instance)
-    // would turn every title into tofu.
+#if defined(_WIN32) || defined(__linux__)
+    // Verify that the system face can actually render the glyphs we need.
     {
         // Returns the first probe glyph the face cannot draw, or 0 when the face
         // passes. The set deliberately mixes Japanese and Simplified Chinese:
@@ -554,7 +600,7 @@ void loadIntroFonts()
             if (baked == nullptr) {
                 return ImWchar(0xFFFF); // atlas never built - not a coverage problem
             }
-            for (const ImWchar c : {ImWchar(0x521D), ImWchar(0x30DF), ImWchar(0x8A5E), ImWchar(0x8BBE)}) {
+            for (const ImWchar c : kCjkProbeGlyphs) {
                 if (baked->FindGlyphNoFallback(c) == nullptr) {
                     return c;
                 }
@@ -567,7 +613,7 @@ void loadIntroFonts()
         // (dot matrix, every CJK glyph a "?"), and the only way to see why is the
         // candidate list plus the reason each one was dropped.
         std::vector<SystemFontCandidate> candidates;
-        // CPSEKAI_FONT_FILE=<path>: use exactly this face. Diagnostics, and a
+        // CPSEKAI_FONT_FILE=<path>: try this file first. Diagnostics, and a
         // way out on a machine whose fonts we fail to recognise automatically.
         if (const char* forced = std::getenv("CPSEKAI_FONT_FILE"); forced != nullptr && *forced != '\0') {
             candidates.push_back({forced, forced});
@@ -577,10 +623,8 @@ void loadIntroFonts()
         }
         platform::logf(platform::LogSelect, "[intro] %d system font candidate(s)\n", static_cast<int>(candidates.size()));
         for (const auto& candidate : candidates) {
-            platform::logf(platform::LogSelect, "[intro]   candidate %s -> %s\n", candidate.face.c_str(), candidate.path.c_str());
-        }
-
-        for (const auto& candidate : candidates) {
+            platform::logf(platform::LogSelect, "[intro]   candidate %s -> %s (index %u)\n",
+                candidate.face.c_str(), candidate.path.c_str(), candidate.index);
             // AddFontFromFileTTF only says "nullptr" for both "cannot open" and
             // "cannot parse", and on Win7 those two have completely different
             // causes. Tell them apart in the log.
@@ -598,6 +642,8 @@ void loadIntroFonts()
             // Measured at ~40 MB of atlas on the 2999+2500-glyph CJK union.
             ImFontConfig config;
             std::snprintf(config.Name, sizeof(config.Name), "%s", candidate.face.c_str());
+            config.FontNo = candidate.index;
+            config.Flags |= ImFontFlags_NoLoadError;
             // One add for one copy of the TTF - Japanese and simplified-Chinese
             // glyphs as a single union (see mergedBodyRanges above).
             ImFont* font = io.Fonts->AddFontFromFileTTF(candidate.path.c_str(), 42.0f, &config,
@@ -610,6 +656,7 @@ void loadIntroFonts()
             if (missing != 0) {
                 platform::logf(platform::LogSelect, "[intro] system font %s lacks U+%04X, trying the next one\n",
                     candidate.face.c_str(), static_cast<unsigned>(missing));
+                io.Fonts->RemoveFont(font);
                 continue;
             }
             gBodyFont = font;

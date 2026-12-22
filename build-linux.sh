@@ -10,6 +10,7 @@
 #   * SDL2 development files, found through pkg-config or SDL2_ROOT
 #     (with Wayland or X11 support for an interactive desktop window)
 #   * OpenGL development files, found through pkg-config or -lGL
+#   * Fontconfig and FreeType development files, found through pkg-config
 #
 # Example when SDL2 is installed in a custom prefix
 #   SDL2_ROOT=/opt/SDL2 bash build-linux.sh
@@ -47,6 +48,13 @@ if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists gl; then
     read -r -a GL_LIBS <<< "$(pkg-config --libs gl)"
 fi
 
+if ! command -v pkg-config >/dev/null 2>&1 || ! pkg-config --exists fontconfig freetype2; then
+    echo "build-linux.sh: install pkg-config and the Fontconfig and FreeType development packages." >&2
+    exit 1
+fi
+read -r -a FONT_CFLAGS <<< "$(pkg-config --cflags fontconfig freetype2)"
+read -r -a FONT_LIBS <<< "$(pkg-config --libs fontconfig freetype2)"
+
 OUT_DIR="$(dirname "$OUT")"
 mkdir -p "$OUT_DIR"
 
@@ -58,16 +66,18 @@ SOURCES=(
     core/native/mmw_port/*.cpp
     core/native/mmw_port/Rendering/*.cpp
     third_party/imgui/*.cpp
+    third_party/imgui/misc/freetype/imgui_freetype.cpp
 )
 
 "$CXX" -std=c++20 -O2 \
     -DCPSEKAI_LINUX_BUILD -D_XM_NO_INTRINSICS_ -DImTextureID='void*' \
+    -DIMGUI_ENABLE_FREETYPE \
     -I. -Ithird_party -Icore/native -Icore/native/src -Icore/native/generated \
     -Ithird_party/DirectXMath/Inc -Ithird_party/imgui \
-    "${SDL_CFLAGS[@]}" "${GL_CFLAGS[@]}" \
+    "${SDL_CFLAGS[@]}" "${GL_CFLAGS[@]}" "${FONT_CFLAGS[@]}" \
     -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
     "${SOURCES[@]}" \
-    "${SDL_LIBS[@]}" "${GL_LIBS[@]}" -ldl -pthread -lm \
+    "${SDL_LIBS[@]}" "${GL_LIBS[@]}" "${FONT_LIBS[@]}" -ldl -pthread -lm \
     -o "$OUT"
 
 # Keep the checkout's assets available next to the executable from any cwd.
