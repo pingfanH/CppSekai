@@ -20,8 +20,16 @@ bash setup.sh          # 拉取工具链（zig + SDL2）和贴图/音效资源
 bash build.sh          # 编译，产物在 build/
 ```
 
-Linux 本机构建使用 `build-linux.sh`。需要 C++20 编译器、SDL2、OpenGL、Fontconfig 和 FreeType
-的开发文件。Fontconfig 和 FreeType 通过 `pkg-config` 查找；SDL2 也可以指定自定义安装目录：
+Linux 本机构建：
+
+```bash
+sh ./build-linux.sh
+```
+
+NixOS 上，脚本找不到开发库时会自动用本仓库的 `shell.nix` 加载依赖；也可以手动运行
+`nix-shell --run 'bash ./build-linux.sh'`。其他发行版需要安装 C++20 编译器、`pkg-config`
+以及 SDL2、OpenGL、Fontconfig 和 FreeType 的开发包。SDL2 启用 X11 时还需要 X11
+开发头文件。SDL2 也可以指定自定义安装目录：
 
 ```bash
 SDL2_ROOT=/opt/SDL2 bash build-linux.sh
