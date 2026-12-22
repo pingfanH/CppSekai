@@ -8,6 +8,7 @@
 # Dependencies
 #   * C++20 compiler
 #   * SDL2 development files, found through pkg-config or SDL2_ROOT
+#     (with Wayland or X11 support for an interactive desktop window)
 #   * OpenGL development files, found through pkg-config or -lGL
 #
 # Example when SDL2 is installed in a custom prefix

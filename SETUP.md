@@ -27,6 +27,11 @@ Linux 本机构建使用 `build-linux.sh`。需要 C++20 编译器、SDL2 开发
 SDL2_ROOT=/opt/SDL2 bash build-linux.sh
 ```
 
+普通启动需要 SDL2 带 Wayland 或 X11 后端，并能连到当前桌面。启动时的
+`[window] SDL video driver` 日志会列出实际使用的后端。若显示 `offscreen` 或
+`dummy`，请检查是否设置了 `SDL_VIDEODRIVER`，并确认构建用的 SDL2 带桌面后端。
+离屏后端仍可用于 `--screenshot` 自检。
+
 产物是 `build-linux/cppsekai`。构建脚本会在可执行文件旁创建指向项目 `assets/` 的链接，
 因此可以从任意工作目录启动。Linux 版本提供本地谱面演奏和 SDL/OpenGL 界面，
 系统集成、多人共享、独立下载器和 2D MV 解码保留在 Windows 构建中。

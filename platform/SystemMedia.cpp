@@ -15,7 +15,6 @@
 #include <system_error>
 
 #include <SDL.h>
-#include <SDL_syswm.h>
 
 #include <cmath>
 #include <cstdio>
@@ -25,6 +24,7 @@
 #include <vector>
 
 #ifdef _WIN32
+#include <SDL_syswm.h>
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <objbase.h>

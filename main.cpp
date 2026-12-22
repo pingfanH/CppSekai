@@ -5,7 +5,9 @@
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include "platform/Log.hpp"
+#ifdef _WIN32
 #include <SDL_syswm.h>
+#endif
 #include <GL/gl.h>
 
 #include "imgui.h"
@@ -2100,6 +2102,19 @@ int main(int argc, char** argv)
         std::fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
         return 1;
     }
+#ifdef __linux__
+    const char* videoDriver = SDL_GetCurrentVideoDriver();
+    platform::logf(platform::LogSystem, "[window] SDL video driver: %s\n", videoDriver ? videoDriver : "none");
+    // SDL can successfully start with a backend that never creates a desktop window.
+    if (screenshotPath.empty() && videoDriver &&
+        (std::strcmp(videoDriver, "offscreen") == 0 || std::strcmp(videoDriver, "dummy") == 0)) {
+        std::fprintf(stderr, "SDL video driver '%s' cannot show a window. "
+            "Use SDL2 with Wayland or X11 support and start it from an active desktop session. "
+            "Check SDL_VIDEODRIVER if it is set.\n", videoDriver);
+        SDL_Quit();
+        return 1;
+    }
+#endif
     bootLog("sdl init");
     // 登记一个自定义 SDL 事件类型：窗口过程收到 WM_CLOSE 时用它通知主循环
     // （SDL 自己那条 SDL_WINDOWEVENT_CLOSE 到不了 —— 窗口在那之前就被销毁了）。
