@@ -174,7 +174,7 @@ Canvas makeCanvas(float windowW, float windowH)
 bool loadTextures(platform::Renderer& renderer, const std::string& assetDir, std::string& err)
 {
     (void)err;
-    const std::string base = assetDir + "\\story\\ui\\";
+    const std::string base = assetDir + "/story/ui/";
     std::string localError;
     // 2026-10-25 memory audit: three full-frame PNGs used to be uploaded here.
     // Each is 1920x1080 RGBA = 7.9 MB decoded, 23.7 MB together, and none of
@@ -203,7 +203,7 @@ bool loadTextures(platform::Renderer& renderer, const std::string& assetDir, std
     }
     // The game's own UI parts. Missing ones are not fatal - every draw that
     // uses them falls back to the old hand-drawn shape.
-    const std::string pjsk = base + "pjsk\\";
+    const std::string pjsk = base + "pjsk/";
     gBand = loadImage(renderer, pjsk + "bg_story_adv.png");
     gPill = loadImage(renderer, pjsk + "btn_round_h80_wh.png");
     gGlow = loadImage(renderer, pjsk + "eff_btn_round_h80_a70_wh.png");

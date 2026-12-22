@@ -321,7 +321,7 @@ bool TapEffect::load(platform::Renderer& renderer, const std::string& fxDir, std
 
     bool anyLoaded = false;
     for (const Entry& entry : entries) {
-        const std::string path = fxDir + "\\" + entry.file;
+        const std::string path = fxDir + "/" + entry.file;
         std::string error;
         const GLuint id = renderer.loadUiTexture(path, error);
         std::fflush(stdout);

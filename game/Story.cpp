@@ -375,7 +375,7 @@ bool load(platform::Renderer& renderer, const std::string& assetDir, std::string
     platform::logf(platform::LogStory, "[story] asset dir: %s\n", assetDir.c_str());
     storyui::loadTextures(renderer, assetDir, err);
 
-    const std::string path = assetDir + "\\story\\scripts\\tutorial.json";
+    const std::string path = assetDir + "/story/scripts/tutorial.json";
     FILE* file = std::fopen(path.c_str(), "rb");
     if (file == nullptr)
     {

@@ -46,7 +46,8 @@ if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists gl; then
     read -r -a GL_LIBS <<< "$(pkg-config --libs gl)"
 fi
 
-mkdir -p "$(dirname "$OUT")"
+OUT_DIR="$(dirname "$OUT")"
+mkdir -p "$OUT_DIR"
 
 SOURCES=(
     main.cpp
@@ -67,5 +68,10 @@ SOURCES=(
     "${SOURCES[@]}" \
     "${SDL_LIBS[@]}" "${GL_LIBS[@]}" -ldl -pthread -lm \
     -o "$OUT"
+
+# Keep the checkout's assets available next to the executable from any cwd.
+if [ ! -e "$OUT_DIR/assets" ] && [ ! -L "$OUT_DIR/assets" ]; then
+    ln -s "$PWD/assets" "$OUT_DIR/assets"
+fi
 
 echo "build OK -> $OUT"

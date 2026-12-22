@@ -27,7 +27,8 @@ Linux 本机构建使用 `build-linux.sh`。需要 C++20 编译器、SDL2 开发
 SDL2_ROOT=/opt/SDL2 bash build-linux.sh
 ```
 
-产物是 `build-linux/cppsekai`。Linux 版本提供本地谱面演奏和 SDL/OpenGL 界面，
+产物是 `build-linux/cppsekai`。构建脚本会在可执行文件旁创建指向项目 `assets/` 的链接，
+因此可以从任意工作目录启动。Linux 版本提供本地谱面演奏和 SDL/OpenGL 界面，
 系统集成、多人共享、独立下载器和 2D MV 解码保留在 Windows 构建中。
 
 想顺便下测试谱面：

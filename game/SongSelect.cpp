@@ -2723,7 +2723,7 @@ namespace
             std::string err;
             const GLuint id = gSelectAssetDir.empty()
                 ? 0
-                : renderer.loadUiTexture(gSelectAssetDir + "\\mmw\\overlay\\select_bg\\" + name + ".png", err);
+                : renderer.loadUiTexture(gSelectAssetDir + "/mmw/overlay/select_bg/" + name + ".png", err);
             it = cache.emplace(name, id).first;
         }
         return it->second;
@@ -2860,7 +2860,7 @@ namespace
         if (gSelectAssetDir.empty()) {
             return nullptr;
         }
-        const std::string path = gSelectAssetDir + "\\select\\mask_smartphone.png";
+        const std::string path = gSelectAssetDir + "/select/mask_smartphone.png";
         std::ifstream file(path_utf8::toPath(path), std::ios::binary);
         std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(file)),
             std::istreambuf_iterator<char>());
@@ -3068,10 +3068,10 @@ namespace
             GLuint id = 0;
             if (!gSelectAssetDir.empty()) {
                 std::string err;
-                const std::string stem = gSelectAssetDir + "\\select\\";
+                const std::string stem = gSelectAssetDir + "/select/";
                 const std::string candidates[] = {
-                    stem + selectLanguageRef() + "\\" + name + ".png",
-                    stem + "ja-JP\\" + name + ".png",
+                    stem + selectLanguageRef() + "/" + name + ".png",
+                    stem + "ja-JP/" + name + ".png",
                     stem + name + ".png",
                 };
                 for (const std::string& path : candidates) {
@@ -3095,7 +3095,7 @@ namespace
             std::string err;
             const GLuint id = gSelectAssetDir.empty()
                 ? 0
-                : renderer.loadUiTexture(gSelectAssetDir + "\\final\\" + name + ".png", err);
+                : renderer.loadUiTexture(gSelectAssetDir + "/final/" + name + ".png", err);
             it = cache.emplace(name, id).first;
         }
         return it->second;
@@ -3112,7 +3112,7 @@ namespace
             std::string err;
             const GLuint id = gSelectAssetDir.empty()
                 ? 0
-                : renderer.loadUiTexture(gSelectAssetDir + "\\mmw\\overlay\\select_badge\\" + name + ".png", err);
+                : renderer.loadUiTexture(gSelectAssetDir + "/mmw/overlay/select_badge/" + name + ".png", err);
             it = cache.emplace(name, id).first;
         }
         return it->second;

@@ -2657,7 +2657,7 @@ int main(int argc, char** argv)
         int iconH = 0;
         int iconChannels = 0;
         const std::string iconCandidates[] = {
-            baseDir + "icon.png", baseDir + "..\\icon.png", std::string("icon.png")};
+            baseDir + "icon.png", baseDir + "../icon.png", std::string("icon.png")};
         for (const std::string& candidate : iconCandidates) {
             stbi_uc* pixels = stbi_load(candidate.c_str(), &iconW, &iconH, &iconChannels, 4);
             if (pixels == nullptr) {
@@ -2853,13 +2853,15 @@ int main(int argc, char** argv)
     // vblank, so run them unsynced and restore vsync once loading is done.
     SDL_GL_SetSwapInterval(0);
 
-    // Static-image splash (splashStyle 0): load assets\splashscreen.png now,
+    const std::string assetsRoot = baseDir + "assets";
+
+    // Static-image splash (splashStyle 0): load assets/splashscreen.png now,
     // while the GL context is live. Failure just falls back to the classic
     // splash. Size is queried from the GL texture to keep the aspect ratio.
     GLuint splashImg = 0;
     int splashImgW = 0, splashImgH = 0;
     if (splashStyle == 0) {
-        splashImg = renderer.loadUiTexture(baseDir + "assets\\splashscreen.png", error);
+        splashImg = renderer.loadUiTexture(assetsRoot + "/splashscreen.png", error);
         if (splashImg != 0) {
             glBindTexture(GL_TEXTURE_2D, splashImg);
             glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &splashImgW);
@@ -2927,16 +2929,16 @@ int main(int argc, char** argv)
     drawSplash(0.05f, "initializing");
 
     // Resolve bundled assets relative to the executable, not the CWD.
-    const std::string assetDir = baseDir + "assets\\mmw";
-    const std::string overlayDir = baseDir + "assets\\mmw\\overlay";
-    const std::string seDir = baseDir + "assets\\se";
+    const std::string assetDir = assetsRoot + "/mmw";
+    const std::string overlayDir = assetDir + "/overlay";
+    const std::string seDir = assetsRoot + "/se";
     // The result screen loops the game's own result track (see game/Result.cpp).
-    const std::string resultBgmPath = baseDir + "assets\\ost\\BGM_LIVE_RESULT_2.mp3";
+    const std::string resultBgmPath = assetsRoot + "/ost/BGM_LIVE_RESULT_2.mp3";
     // The tutorial's own track: it loops for as long as the story layer is on
     // screen, and the song-select preview is silenced meanwhile (see the
     // preview block further down).
-    const std::string tutorialBgmPath = baseDir + "assets\\ost\\TUTORIAL.mp3";
-    const std::string fxDir = baseDir + "assets\\fx";
+    const std::string tutorialBgmPath = assetsRoot + "/ost/TUTORIAL.mp3";
+    const std::string fxDir = assetsRoot + "/fx";
     // Where the charts live: next to the exe when packaged, otherwise the
     // project's charts/ one level up (the usual build/ layout).
     std::vector<std::string> chartCandidates;
@@ -2944,7 +2946,7 @@ int main(int argc, char** argv)
         chartCandidates.push_back(chartsDir);
     } else {
         chartCandidates.push_back(baseDir + "charts");
-        chartCandidates.push_back(baseDir + "..\\charts");
+        chartCandidates.push_back(baseDir + "../charts");
         chartCandidates.push_back(std::string("charts"));
     }
 
@@ -3022,7 +3024,7 @@ int main(int argc, char** argv)
     // Ring behind the resume-countdown numbers (same tap_ring.png). Failure
     // is not fatal - the numbers draw without the halo.
     ImTextureID countdownRing = 0;
-    if (const GLuint ringId = renderer.loadUiTexture(fxDir + "\\tap_ring.png", error); ringId != 0) {
+    if (const GLuint ringId = renderer.loadUiTexture(fxDir + "/tap_ring.png", error); ringId != 0) {
         countdownRing = reinterpret_cast<ImTextureID>(static_cast<std::uintptr_t>(ringId));
     }
     error.clear();
@@ -3192,9 +3194,8 @@ int main(int argc, char** argv)
     }
 
     // Play results (cleared / full combo) + song select UI assets.
-    // setSelectAssetDir expects the assets root; SongSelect appends "select\\".
     // `scores` was already loaded from userdata.json near the top of main().
-    game::setSelectAssetDir(baseDir + "assets");
+    game::setSelectAssetDir(assetsRoot);
     if (!selectLangArg.empty()) {
         game::setSelectLanguage(selectLangArg);
     }
@@ -3203,7 +3204,7 @@ int main(int argc, char** argv)
     // warning, not a failed launch - the game has to be playable without it.
     {
         std::string storyError;
-        if (!story::load(renderer, baseDir + "assets", storyError))
+        if (!story::load(renderer, assetsRoot, storyError))
         {
             platform::logf(platform::LogStory, "[story] disabled: %s\n", storyError.c_str());
             std::fflush(stdout);
@@ -3212,7 +3213,7 @@ int main(int argc, char** argv)
 
     // Player level chip glyph (assets/select/level.png). Missing is harmless:
     // the chip falls back to a drawn note.
-    if (const GLuint levelIcon = renderer.loadUiTexture(baseDir + "assets\\select\\level.png", error);
+    if (const GLuint levelIcon = renderer.loadUiTexture(assetsRoot + "/select/level.png", error);
         levelIcon != 0) {
         ui::setLevelIconTexture(reinterpret_cast<ImTextureID>(static_cast<std::uintptr_t>(levelIcon)));
     } else {
@@ -3281,7 +3282,7 @@ int main(int argc, char** argv)
     // scores ship with an empty "#PLAYLEVEL", so without this the song select
     // can only show "-" on every difficulty pad.
     for (const std::string& candidate :
-        {baseDir + "music-levels.json", baseDir + "..\\music-levels.json",
+        {baseDir + "music-levels.json", baseDir + "../music-levels.json",
             std::string("music-levels.json")}) {
         std::ifstream probe(candidate, std::ios::binary);
         if (probe.good()) {
@@ -3296,7 +3297,7 @@ int main(int argc, char** argv)
     // empty (unipjsk writes none, so the list would read "0018 master").
     // Optional - a missing file just means title-based sorting.
     for (const std::string& candidate :
-        {baseDir + "musics.json", baseDir + "..\\musics.json", std::string("musics.json")}) {
+        {baseDir + "musics.json", baseDir + "../musics.json", std::string("musics.json")}) {
         std::ifstream probe(candidate, std::ios::binary);
         if (probe.good()) {
             probe.close();
@@ -3317,7 +3318,7 @@ int main(int argc, char** argv)
     {
         bool vocalsTable = false;
         for (const std::string& candidate :
-            {baseDir + "music-vocals.json", baseDir + "..\\music-vocals.json",
+            {baseDir + "music-vocals.json", baseDir + "../music-vocals.json",
                 std::string("music-vocals.json")}) {
             std::ifstream probe(candidate, std::ios::binary);
             if (probe.good()) {
@@ -3339,7 +3340,7 @@ int main(int argc, char** argv)
     // 靠它：3DMVあり / 2DMVあり / 原曲MVあり / MVなし。缺文件就整段失效（全都不
     // 过滤），和原作在表不可用时 BuildCategories 返回空表是同一个行为。
     for (const std::string& candidate :
-        {baseDir + "music-categories.json", baseDir + "..\\music-categories.json",
+        {baseDir + "music-categories.json", baseDir + "../music-categories.json",
             std::string("music-categories.json")}) {
         std::ifstream probe(candidate, std::ios::binary);
         if (probe.good()) {
@@ -3354,7 +3355,7 @@ int main(int argc, char** argv)
     // .workbuddy/tools/fetch_music_aliases.py. Also optional: it only widens
     // what the search box accepts.
     for (const std::string& candidate :
-        {baseDir + "music-aliases.json", baseDir + "..\\music-aliases.json",
+        {baseDir + "music-aliases.json", baseDir + "../music-aliases.json",
             std::string("music-aliases.json")}) {
         std::ifstream probe(candidate, std::ios::binary);
         if (probe.good()) {
@@ -3369,7 +3370,7 @@ int main(int argc, char** argv)
     // simply shows no collaboration ribbon. The MV badges themselves come from
     // the mv/ folder next to the charts - no table for those.
     for (const std::string& candidate :
-        {baseDir + "music-collabs.json", baseDir + "..\\music-collabs.json",
+        {baseDir + "music-collabs.json", baseDir + "../music-collabs.json",
             std::string("music-collabs.json")}) {
         std::ifstream probe(candidate, std::ios::binary);
         if (probe.good()) {
@@ -11907,7 +11908,7 @@ int main(int argc, char** argv)
                     // overlay_opt/bggen/v3 是 2048x1168 原图的 1024x584 版本
                     // （888 KB vs 3.2 MB）。拼贴坐标按加载尺寸缩放，见
                     // StageBackground.cpp 的 kPlateW / quadScaleX。
-                    plate = game::buildStageBackground(baseDir + "assets/mmw/overlay_opt/bggen/v3",
+                    plate = game::buildStageBackground(assetDir + "/overlay_opt/bggen/v3",
                         session.entry.coverPath, plateW, plateH);
                     const auto buildMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                         std::chrono::steady_clock::now() - buildStart)
