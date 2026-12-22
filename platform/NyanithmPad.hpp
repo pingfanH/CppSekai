@@ -6,9 +6,13 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
+#include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace platform
 {
@@ -16,23 +20,36 @@ namespace platform
 class NyanithmPad
 {
   public:
+    enum class State { Stopped, Connecting, Connected, Retrying };
+    struct Status {
+        State state = State::Stopped;
+        std::string port;
+    };
+
     NyanithmPad() = default;
     NyanithmPad(const NyanithmPad&) = delete;
     NyanithmPad& operator=(const NyanithmPad&) = delete;
     ~NyanithmPad();
 
-    // Starts a background reader. An empty port enables automatic COM-port
+    // Lists serial ports without opening them. On Linux, prefer persistent USB names.
+    static std::vector<std::string> availablePorts();
+
+    // Starts a background reader. An empty port enables automatic serial-port
     // discovery. Input frames are posted as SDL user events of eventType.
     bool start(const std::string& port, std::uint32_t eventType, std::string& outError);
     void stop();
     bool running() const { return running_.load(); }
-    bool connected() const { return connected_.load(); }
+    Status status() const;
 
   private:
     void run();
+    void setStatus(State state, const std::string& port = {});
+    void waitToRetry(std::chrono::milliseconds delay);
 
     std::atomic<bool> running_{false};
-    std::atomic<bool> connected_{false};
+    mutable std::mutex mutex_;
+    std::condition_variable wake_;
+    Status status_;
     std::uint32_t eventType_ = 0;
     std::string requestedPort_;
     std::thread thread_;

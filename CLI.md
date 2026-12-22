@@ -87,7 +87,7 @@ cppsekai [--sus <file.sus>] [--bgm <audio>] [--charts <dir>] [--cover <image>]
          [--test-restart] [--restart-at <sec>]
          [--result-preview] [--result-at <sec>] [--confirm-flash [<sec>]]
          [--profile] [--guess] [--singer-panel] [--select-menu] [--player <昵称[:组织]>]
-         [--player-rank <n>] [--avatar <image>] [--help]
+         [--player-rank <n>] [--avatar <image>] [--chuni-port <port>] [--help]
 ```
 
 ### 4.1 内容 / 对齐
@@ -113,6 +113,7 @@ cppsekai [--sus <file.sus>] [--bgm <audio>] [--charts <dir>] [--cover <image>]
 | `--auto` | 自动演示：全 PERFECT 跑一遍、不接输入、**不写成绩**。**只对本次运行生效**，不会改存档里的 AUTOPLAY 开关 |
 | `--speed <1-12>` | 音符速度，等同设置面板里的滑块 |
 | `--se-volume <0-1>` | 打击音音量 |
+| `--chuni-port <port>` | 指定 Nyanithm 串口，如 Windows 的 `COM3` 或 Linux 的 `/dev/ttyACM0`。也可在「设置 → 演奏 → 输入」打开手台开关并选择设备。空值代表自动检测 |
 
 ### 4.3 窗口 / 性能
 

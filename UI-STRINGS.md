@@ -3,6 +3,7 @@
 > 口径：**只收会出现在屏幕上、需要翻译的字符串**（截至 2026-11-18 的源码）。
 > 由 `.workbuddy/tools/gen_ui_string_inventory.py` 生成，改了 UI 文字后重跑即可：
 > `python .workbuddy/tools/gen_ui_string_inventory.py`
+> Nyanithm 串口设置文案已单独同步；其余区块的生成范围待重新核对。
 >
 > **不收**：日志（`platform::logf` / `printf` / `appendLog` …）、内部错误文本、
 > 资源路径与 json 键名、贴图里画好的字（`PERFECT` / `FULL COMBO` / `LIVE RESULT`
@@ -121,8 +122,6 @@
 | 文件:行 | 原文 |
 |---|---|
 | `main.cpp:5367` | 按键映射　%s |
-| `main.cpp:5376` | 中二节奏手台 |
-| `main.cpp:5389` | 中间 12 列（上下排）= 12 轨，AIR 键 = Flick |
 | `main.cpp:5406` | 手柄 |
 | `main.cpp:5408` | 手柄震动 |
 | `main.cpp:5419` | 震动 |
@@ -156,6 +155,19 @@
 | `main.cpp:5686` | Aero 玻璃 |
 | `main.cpp:5687` | 默认渐变 |
 | `main.cpp:5687` | 桌面壁纸 |
+
+### 设置 · 演奏 → 输入 → Nyanithm
+
+| 文件:行 | 原文 |
+|---|---|
+| `main.cpp:5666` | 中二节奏手台（nyanithm） |
+| `main.cpp:5706` | 自动检测 |
+| `main.cpp:5711` | 串口设备 |
+| `main.cpp:5723` | 未连接 |
+| `main.cpp:5726` | 正在连接… |
+| `main.cpp:5727` | 连接成功 |
+| `main.cpp:5728` | 未连接，正在重试… |
+| `main.cpp:5738` | 中间 12 列（上下排）= 12 轨，AIR 键 = Flick。 |
 
 ### 设置 · 诊断（日志分类 / 结束实例）
 

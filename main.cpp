@@ -76,6 +76,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // Alignment overrides shared with startSession() (set from the command line).
@@ -822,7 +823,7 @@ namespace
             "                [--width <px>] [--height <px>] [--window <mode>] [--fps <n>]\n"
             "                [--judge-sheet] [--judge-frame <n>] [--test-hits]\n"
             "                [--show-pause-dialog] [--test-restart] [--restart-at <sec>]\n"
-            "                [--result-preview] [--result-at <sec>] [--chuni-port <COMx>] [--help]\n"
+            "                [--result-preview] [--result-at <sec>] [--chuni-port <port>] [--help]\n"
             "                [--confirm-flash [<sec>]] [--settings] [--settings-tab <n>]\n"
             "                [--profile] [--guess] [--singer-panel] [--select-filter] [--unit <0-7>] [--player <name[:org]>]\n"
             "                [--player-rank <n>] [--player-exp <0..1>] [--avatar <image>]\n\n"
@@ -871,7 +872,7 @@ namespace
             "                affected. Useful for high-DPI displays.\n"
             "--fps: cap the frame rate in addition to vsync (0 = vsync only). Lower\n"
             "       values (e.g. 30/60) reduce GPU/CPU load and power draw.\n"
-            "--chuni-port <COMx>: use the nyanithm/chuniio serial controller on this port\n"
+            "--chuni-port <port>: nyanithm serial port (e.g. COM3 or /dev/ttyACM0)\n"
             "                (the controller switch is in 设置 -> 演奏; empty = auto scan).\n"
             "Keyboard: Z S X D C V G B H N J M = 12 lanes\n"
             "          SPACE = pause, F = fullscreen, H = debug panel, ESC = back/quit\n"
@@ -2446,12 +2447,17 @@ int main(int argc, char** argv)
     hideTouchFeedback = userSettings.hideTouchFeedback;
     simpleEffects = userSettings.simpleEffects;
     showFps = userSettings.showFps;
-    if (kShowChuniPadUi && userSettings.chuniPad) {
+    const auto applyNyanithmSettings = [&] {
+        nyanithmPad.stop();
+        if (!kShowChuniPadUi || !userSettings.chuniPad) {
+            return;
+        }
         std::string nyanithmError;
         if (!nyanithmPad.start(userSettings.chuniPort, nyanithmEventType, nyanithmError)) {
             platform::logf(platform::LogInput, "[nyanithm] disabled: %s\n", nyanithmError.c_str());
         }
-    }
+    };
+    applyNyanithmSettings();
     // Flick / touch debug log (settings > 判定 > 触摸轨迹日志). Truncates it at
     // boot when it is on, so every run starts with a clean log.
     gFlickLog.setEnabled(userSettings.debugLog || gForceFlickLog);
@@ -4817,6 +4823,10 @@ int main(int argc, char** argv)
         hideTouchFeedback = userSettings.hideTouchFeedback;
         simpleEffects = userSettings.simpleEffects;
         showFps = userSettings.showFps;
+        if (chuniPortGiven) {
+            userSettings.chuniPort = chuniPortArg;
+        }
+        applyNyanithmSettings();
         applyLaneKeys();
         core_api::setSimpleEffect(simpleEffects);
         gFlickLog.setEnabled(userSettings.debugLog || gForceFlickLog); // the new profile's own setting
@@ -5659,26 +5669,73 @@ int main(int argc, char** argv)
                                 persistUserData();
                                 platform::logf(platform::LogInput, "[settings] chunithm pad %s\n",
                                     userSettings.chuniPad ? "on" : "off");
-                                if (userSettings.chuniPad) {
-                                    std::string nyanithmError;
-                                    if (!nyanithmPad.start(userSettings.chuniPort, nyanithmEventType,
-                                            nyanithmError)) {
-                                        platform::logf(platform::LogInput,
-                                            "[nyanithm] disabled: %s\n", nyanithmError.c_str());
-                                    }
-                                } else {
-                                    nyanithmPad.stop();
-                                }
+                                applyNyanithmSettings();
                                 std::fflush(stdout);
                             }
                             if (userSettings.chuniPad) {
+                                // Enumerate names without opening the ports; keep the menu live on USB hotplug.
+                                static Uint64 nextScan = 0;
+                                static std::vector<std::string> ports;
+                                const Uint64 now = SDL_GetTicks64();
+                                if (now >= nextScan) {
+                                    ports = platform::NyanithmPad::availablePorts();
+                                    nextScan = now + 1000;
+                                }
+                                const auto portLabel = [](const std::string& port) {
+                                    constexpr std::string_view byId = "/dev/serial/by-id/";
+                                    constexpr std::string_view nyanithm = "usb-NyaLab_Nyanithm_Controller_";
+                                    if (!port.starts_with(byId)) {
+                                        return port;
+                                    }
+                                    auto name = port.substr(byId.size());
+                                    if (name.starts_with(nyanithm)) {
+                                        return "Nyanithm (" + name.substr(nyanithm.size()) + ")";
+                                    }
+                                    return name;
+                                };
+
+                                auto choices = ports;
+                                choices.insert(choices.begin(), std::string{});
+                                auto current = std::find(choices.begin(), choices.end(), userSettings.chuniPort);
+                                const bool missing = current == choices.end();
+                                int selectedPort = missing ? static_cast<int>(choices.size())
+                                                           : static_cast<int>(current - choices.begin());
+                                if (missing) {
+                                    choices.push_back(userSettings.chuniPort);
+                                }
+                                std::vector<std::string> labels{"自动检测"};
+                                for (std::size_t i = 1; i < choices.size(); ++i) {
+                                    labels.push_back(portLabel(choices[i]));
+                                }
+                                colSet(0);
+                                ImGui::TextUnformatted("串口设备");
+                                colSet(0);
+                                bool picked = ui::combo("##chuni-port", labels[selectedPort].c_str(),
+                                    labels, &selectedPort, w);
+                                picked |= ui::padComboNudge(&selectedPort, static_cast<int>(labels.size()));
+                                if (picked && userSettings.chuniPort != choices[selectedPort]) {
+                                    userSettings.chuniPort = choices[selectedPort];
+                                    applyNyanithmSettings();
+                                    persistUserData();
+                                }
+
+                                const auto status = nyanithmPad.status();
+                                const char* statusText = "未连接";
+                                switch (status.state) {
+                                case platform::NyanithmPad::State::Stopped: break;
+                                case platform::NyanithmPad::State::Connecting: statusText = "正在连接…"; break;
+                                case platform::NyanithmPad::State::Connected: statusText = "连接成功"; break;
+                                case platform::NyanithmPad::State::Retrying: statusText = "未连接，正在重试…"; break;
+                                }
                                 colSet(0);
                                 // TextWrapped() re-pushes wrap-at-window-edge, so the
                                 // column width has to go through TextUnformatted().
                                 ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + w);
-                                ImGui::TextUnformatted(
-                                    "中间 12 列（上下排）= 12 轨，AIR 键 = Flick；"
-                                    "串口留空自动检测，也可用 --chuni-port COM3 指定。");
+                                const std::string statusLabel = status.port.empty() ? statusText
+                                    : std::string(statusText) + "：" + portLabel(status.port);
+                                ImGui::TextUnformatted(statusLabel.c_str());
+                                colSet(0);
+                                ImGui::TextUnformatted("中间 12 列（上下排）= 12 轨，AIR 键 = Flick。");
                                 ImGui::PopTextWrapPos();
                             }
                         }

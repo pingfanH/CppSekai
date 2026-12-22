@@ -5,29 +5,40 @@
 
 #include <SDL.h>
 
-#include <chrono>
-#include <cstring>
+#include <algorithm>
 #include <iterator>
-#include <utility>
-#include <vector>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#elif defined(__linux__)
+#include <cerrno>
+#include <cstring>
+#include <filesystem>
+#include <fcntl.h>
+#include <poll.h>
+#include <sys/file.h>
+#include <termios.h>
+#include <unistd.h>
 #endif
 
 namespace platform
 {
 namespace
 {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__linux__)
 constexpr std::uint8_t kHandshake = 0xB0;
 constexpr std::uint8_t kApiLevelCommand = 0xAF;
 constexpr std::uint8_t kApiLevel = 0x11;
 constexpr std::uint8_t kReadInput = 0xB1;
 constexpr unsigned kBaudRate = 115200;
 constexpr std::size_t kFrameLength = 33; // 32 touch channels + 1 AIR byte
+#endif
+
+#ifdef _WIN32
+using Port = HANDLE;
+const Port kInvalidPort = INVALID_HANDLE_VALUE;
 
 std::wstring widenAscii(const std::string& text)
 {
@@ -127,71 +138,155 @@ bool configurePort(HANDLE port)
     return true;
 }
 
-HANDLE tryPort(const std::wstring& candidate, std::string& error)
+Port openPort(const std::string& candidate, std::string& error)
 {
-    const std::wstring device = serialDeviceName(candidate);
+    const std::wstring device = serialDeviceName(widenAscii(candidate));
     HANDLE port = CreateFileW(device.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
         OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (port == INVALID_HANDLE_VALUE) {
-        error = winError("open " + std::string(device.begin(), device.end()));
+        error = winError("open " + candidate);
         return INVALID_HANDLE_VALUE;
     }
     if (!configurePort(port)) {
-        error = winError("configure serial port");
+        error = winError("configure " + candidate);
         CloseHandle(port);
         return INVALID_HANDLE_VALUE;
     }
 
-    const std::uint8_t handshake = kHandshake;
-    std::uint8_t response = 0;
-    if (!writeBytes(port, &handshake, 1) || !readExact(port, &response, 1, 200)
-        || response != kHandshake) {
-        error = "nyanithm handshake failed";
-        CloseHandle(port);
-        return INVALID_HANDLE_VALUE;
-    }
+    return port;
+}
 
-    const std::uint8_t apiCommand = kApiLevelCommand;
-    response = 0;
-    if (!writeBytes(port, &apiCommand, 1) || !readExact(port, &response, 1, 200)
-        || response != kApiLevel) {
-        error = "nyanithm API level mismatch";
-        CloseHandle(port);
-        return INVALID_HANDLE_VALUE;
+void closePort(Port port)
+{
+    CloseHandle(port);
+}
+
+#elif defined(__linux__)
+using Port = int;
+constexpr Port kInvalidPort = -1;
+using Clock = std::chrono::steady_clock;
+
+void closePort(Port port)
+{
+    close(port);
+}
+
+bool configurePort(Port port)
+{
+    termios state{};
+    if (tcgetattr(port, &state) == -1) {
+        return false;
+    }
+    cfmakeraw(&state);
+    state.c_cflag &= ~(CSIZE | PARENB | CSTOPB | CRTSCTS);
+    state.c_cflag |= CS8 | CLOCAL | CREAD;
+    state.c_iflag &= ~(IXON | IXOFF | IXANY);
+    state.c_cc[VMIN] = 1;
+    state.c_cc[VTIME] = 0;
+    return cfsetispeed(&state, B115200) == 0 && cfsetospeed(&state, B115200) == 0
+        && tcsetattr(port, TCSANOW, &state) == 0 && tcflush(port, TCIOFLUSH) == 0;
+}
+
+Port openPort(const std::string& candidate, std::string& error)
+{
+    const Port port = open(candidate.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+    if (port == kInvalidPort) {
+        error = "open " + candidate + ": " + std::strerror(errno);
+        return kInvalidPort;
+    }
+    // The lock follows the tty, so a second instance can't poll through a different alias.
+    const bool locked = flock(port, LOCK_EX | LOCK_NB) == 0;
+    if (!locked || !configurePort(port)) {
+        error = (locked ? "configure " : "lock ") + candidate + ": " + std::strerror(errno);
+        closePort(port);
+        return kInvalidPort;
     }
     return port;
 }
 
-std::vector<std::wstring> candidatePorts(const std::string& requested)
+bool waitForPort(Port port, short events, Clock::time_point deadline)
 {
-    if (!requested.empty()) {
-        return {widenAscii(requested)};
-    }
-
-    std::vector<std::wstring> ports;
-    wchar_t name[16] = {};
-    wchar_t target[512] = {};
-    for (int number = 1; number <= 256; ++number) {
-        wsprintfW(name, L"COM%d", number);
-        if (QueryDosDeviceW(name, target, static_cast<DWORD>(std::size(target))) != 0) {
-            ports.emplace_back(name);
+    for (;;) {
+        const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now());
+        if (remaining.count() <= 0) {
+            return false;
         }
+        pollfd descriptor{port, events, 0};
+        const int result = poll(&descriptor, 1, static_cast<int>(remaining.count()));
+        if (result < 0 && errno == EINTR) {
+            continue;
+        }
+        return result > 0 && (descriptor.revents & events) != 0
+            && (descriptor.revents & (POLLERR | POLLHUP | POLLNVAL)) == 0;
     }
-    return ports;
 }
 
-HANDLE connectPad(const std::string& requested, std::wstring& connectedName, std::string& lastError)
+bool writeBytes(Port port, const void* data, std::size_t length)
 {
-    for (const std::wstring& candidate : candidatePorts(requested)) {
-        std::string error;
-        HANDLE port = tryPort(candidate, error);
-        if (port != INVALID_HANDLE_VALUE) {
-            connectedName = candidate;
-            return port;
+    const auto deadline = Clock::now() + std::chrono::milliseconds(100);
+    const auto* bytes = static_cast<const std::uint8_t*>(data);
+    std::size_t offset = 0;
+    while (offset < length && waitForPort(port, POLLOUT, deadline)) {
+        const auto count = write(port, bytes + offset, length - offset);
+        if (count > 0) {
+            offset += static_cast<std::size_t>(count);
+        } else if (count == 0 || (errno != EINTR && errno != EAGAIN)) {
+            return false;
         }
-        lastError = std::move(error);
     }
-    return INVALID_HANDLE_VALUE;
+    return offset == length;
+}
+
+bool readExact(Port port, std::uint8_t* data, std::size_t length, unsigned timeoutMs)
+{
+    const auto deadline = Clock::now() + std::chrono::milliseconds(timeoutMs);
+    std::size_t offset = 0;
+    while (offset < length && waitForPort(port, POLLIN, deadline)) {
+        const auto count = read(port, data + offset, length - offset);
+        if (count > 0) {
+            offset += static_cast<std::size_t>(count);
+        } else if (count == 0 || (errno != EINTR && errno != EAGAIN)) {
+            return false;
+        }
+    }
+    return offset == length;
+}
+#endif
+
+#if defined(_WIN32) || defined(__linux__)
+bool probePad(Port port, std::string& error)
+{
+    std::uint8_t response = 0;
+    if (!writeBytes(port, &kHandshake, 1) || !readExact(port, &response, 1, 200)
+        || response != kHandshake) {
+        error = "handshake failed";
+        return false;
+    }
+    if (!writeBytes(port, &kApiLevelCommand, 1) || !readExact(port, &response, 1, 200)) {
+        error = "API query failed";
+        return false;
+    }
+    if (response != kApiLevel) {
+        error = "API level mismatch";
+        return false;
+    }
+    return true;
+}
+
+bool readInput(Port port, std::uint32_t& touch, std::uint8_t& air)
+{
+    std::uint8_t frame[kFrameLength];
+    if (!writeBytes(port, &kReadInput, 1) || !readExact(port, frame, kFrameLength, 30)) {
+        return false;
+    }
+    touch = 0;
+    for (std::size_t channel = 0; channel < 32; ++channel) {
+        if (frame[channel] != 0) {
+            touch |= 1u << channel;
+        }
+    }
+    air = frame[32] & 0x3Fu;
+    return true;
 }
 
 void postFrame(std::uint32_t eventType, std::uint32_t touchMask, std::uint8_t air)
@@ -209,6 +304,62 @@ void postFrame(std::uint32_t eventType, std::uint32_t touchMask, std::uint8_t ai
 #endif
 } // namespace
 
+std::vector<std::string> NyanithmPad::availablePorts()
+{
+    std::vector<std::string> ports;
+#ifdef _WIN32
+    wchar_t name[16] = {};
+    wchar_t target[512] = {};
+    for (int number = 1; number <= 256; ++number) {
+        wsprintfW(name, L"COM%d", number);
+        if (QueryDosDeviceW(name, target, static_cast<DWORD>(std::size(target))) != 0) {
+            ports.push_back("COM" + std::to_string(number));
+        }
+    }
+#elif defined(__linux__)
+    namespace fs = std::filesystem;
+    std::vector<fs::path> targets;
+    const auto append = [&](const fs::path& path) {
+        std::error_code ec;
+        const auto target = fs::canonical(path, ec);
+        if (!ec && fs::is_character_file(target, ec)
+            && std::find(targets.begin(), targets.end(), target) == targets.end()) {
+            targets.push_back(target);
+            ports.push_back(path.string());
+        }
+    };
+    std::vector<fs::path> usbNames;
+    std::error_code ec;
+    const fs::directory_iterator end;
+    for (fs::directory_iterator it("/dev/serial/by-id", ec); !ec && it != end; it.increment(ec)) {
+        usbNames.push_back(it->path());
+    }
+    const auto isNyanithm = [](const fs::path& path) {
+        const auto name = path.filename().string();
+        return name.find("Nyanithm") != std::string::npos || name.find("nyanithm") != std::string::npos;
+    };
+    std::sort(usbNames.begin(), usbNames.end(), [&](const fs::path& a, const fs::path& b) {
+        return isNyanithm(a) == isNyanithm(b) ? a < b : isNyanithm(a);
+    });
+    for (const auto& path : usbNames) {
+        append(path);
+    }
+    std::vector<fs::path> usbTtys;
+    ec.clear();
+    for (fs::directory_iterator it("/dev", ec); !ec && it != end; it.increment(ec)) {
+        const auto name = it->path().filename().string();
+        if (name.starts_with("ttyACM") || name.starts_with("ttyUSB")) {
+            usbTtys.push_back(it->path());
+        }
+    }
+    std::sort(usbTtys.begin(), usbTtys.end());
+    for (const auto& path : usbTtys) {
+        append(path);
+    }
+#endif
+    return ports;
+}
+
 NyanithmPad::~NyanithmPad()
 {
     stop();
@@ -223,19 +374,21 @@ bool NyanithmPad::start(const std::string& port, std::uint32_t eventType, std::s
         outError = "invalid SDL event type";
         return false;
     }
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__linux__)
     (void)port;
     (void)eventType;
-    outError = "nyanithm serial input requires Windows";
+    outError = "nyanithm serial input requires Windows or Linux";
     return false;
 #else
     requestedPort_ = port;
     eventType_ = eventType;
     running_.store(true);
+    setStatus(State::Connecting);
     try {
         thread_ = std::thread(&NyanithmPad::run, this);
     } catch (...) {
         running_.store(false);
+        setStatus(State::Stopped);
         outError = "could not create nyanithm input thread";
         return false;
     }
@@ -245,71 +398,93 @@ bool NyanithmPad::start(const std::string& port, std::uint32_t eventType, std::s
 
 void NyanithmPad::stop()
 {
-    running_.store(false);
+    {
+        // Hold the same mutex as waitToRetry so a stop can't miss the wakeup.
+        const std::lock_guard lock(mutex_);
+        running_.store(false);
+    }
+    wake_.notify_one();
     if (thread_.joinable()) {
         thread_.join();
     }
-    connected_.store(false);
+    setStatus(State::Stopped);
+}
+
+NyanithmPad::Status NyanithmPad::status() const
+{
+    const std::lock_guard lock(mutex_);
+    return status_;
+}
+
+void NyanithmPad::setStatus(State state, const std::string& port)
+{
+    const std::lock_guard lock(mutex_);
+    status_ = {state, port};
+}
+
+void NyanithmPad::waitToRetry(std::chrono::milliseconds delay)
+{
+    std::unique_lock lock(mutex_);
+    wake_.wait_for(lock, delay, [&] { return !running_.load(); });
 }
 
 void NyanithmPad::run()
 {
-#ifndef _WIN32
-    return;
-#else
+#if defined(_WIN32) || defined(__linux__)
     std::string lastStatus;
     while (running_.load()) {
-        std::wstring connectedName;
-        std::string error;
-        HANDLE port = connectPad(requestedPort_, connectedName, error);
-        if (port == INVALID_HANDLE_VALUE) {
-            connected_.store(false);
-            const std::string status = error.empty() ? "no compatible serial device" : error;
-            if (status != lastStatus) {
-                logf(LogInput, "[nyanithm] %s%s\n", status.c_str(),
-                    requestedPort_.empty() ? ", retrying" : "");
-                lastStatus = status;
-            }
-            std::this_thread::sleep_for(std::chrono::seconds(2));
-            continue;
-        }
-
-        connected_.store(true);
-        lastStatus.clear();
-        const std::string portText(connectedName.begin(), connectedName.end());
-        logf(LogInput, "[nyanithm] connected to %s at %u baud\n", portText.c_str(), kBaudRate);
-
-        std::uint32_t previousTouch = 0;
-        std::uint8_t previousAir = 0;
-        while (running_.load()) {
-            const std::uint8_t readCommand = kReadInput;
-            std::uint8_t frame[kFrameLength] = {};
-            if (!writeBytes(port, &readCommand, 1)
-                || !readExact(port, frame, kFrameLength, 30)) {
-                logf(LogInput, "[nyanithm] serial input disconnected\n");
+        const auto candidates = requestedPort_.empty() ? availablePorts()
+                                                       : std::vector<std::string>{requestedPort_};
+        std::string failure = "no compatible serial device";
+        for (const auto& candidate : candidates) {
+            if (!running_.load()) {
                 break;
             }
-
+            std::string error;
+            const Port port = openPort(candidate, error);
+            if (port == kInvalidPort) {
+                failure = error;
+                continue;
+            }
+            if (!probePad(port, error)) {
+                failure = candidate + ": " + error;
+                closePort(port);
+                continue;
+            }
             std::uint32_t touch = 0;
-            for (std::size_t channel = 0; channel < 32; ++channel) {
-                if (frame[channel] != 0) {
-                    touch |= 1u << channel;
+            std::uint8_t air = 0;
+            if (!readInput(port, touch, air)) {
+                failure = candidate + ": no input frame after handshake";
+                closePort(port);
+                continue;
+            }
+
+            setStatus(State::Connected, candidate);
+            lastStatus.clear();
+            logf(LogInput, "[nyanithm] connected to %s at %u baud\n", candidate.c_str(), kBaudRate);
+            std::uint32_t previousTouch = 0;
+            std::uint8_t previousAir = 0;
+            do {
+                if (touch != previousTouch || air != previousAir) {
+                    postFrame(eventType_, touch, air);
+                    previousTouch = touch;
+                    previousAir = air;
                 }
+            } while (running_.load() && readInput(port, touch, air));
+            if (previousTouch != 0 || previousAir != 0) {
+                postFrame(eventType_, 0, 0);
             }
-            const std::uint8_t air = frame[32] & 0x3Fu;
-            if (touch != previousTouch || air != previousAir) {
-                postFrame(eventType_, touch, air);
-                previousTouch = touch;
-                previousAir = air;
-            }
+            closePort(port);
+            failure = candidate + ": serial input disconnected";
+            break;
         }
-        if (previousTouch != 0 || previousAir != 0) {
-            postFrame(eventType_, 0, 0);
-        }
-        CloseHandle(port);
-        connected_.store(false);
         if (running_.load()) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(250));
+            setStatus(State::Retrying);
+            if (failure != lastStatus) {
+                logf(LogInput, "[nyanithm] %s, retrying\n", failure.c_str());
+                lastStatus = failure;
+            }
+            waitToRetry(std::chrono::seconds(2));
         }
     }
 #endif

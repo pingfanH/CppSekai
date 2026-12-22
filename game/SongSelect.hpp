@@ -243,7 +243,7 @@ struct UserSettings
     // platform::NyanithmPad 直接读取同一台手台的 32 格 + 6 路 AIR。
     // flickKey / AIR 键走一键判定（见下面 flickKey）。
     bool chuniPad = false;
-    // 空字符串 = 自动扫描 COM 端口，填写 COM3 等可固定端口。
+    // 空字符串 = 自动扫描；Windows 保存 COM 名，Linux 保存设备路径。
     std::string chuniPort;
     // 「空键 Flick」：一个和 12 条轨都不冲突的键（SDL_Keycode，0 = 没绑）。
     // 按一下 = 清掉当前时间上最近的一个待判 Flick（不看轨、不看方向）——
